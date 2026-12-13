@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 780" width="1280" height="780" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="arrowPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1280" height="780" fill="url(#bgGrad)"/>
+
+  <!-- Header -->
+  <text x="640" y="42" text-anchor="middle" fill="#f8fafc" font-size="22" font-weight="700" letter-spacing="0.5">
+    DATA FLOW DIAGRAM: SIMPLE RAG WITH CONVERSATION MEMORY
+  </text>
+  <text x="640" y="66" text-anchor="middle" fill="#94a3b8" font-size="13">
+    Incremental PDF Indexing (SQLite + mmap NumPy) &#x2192; Context Reuse &amp; Semantic Retrieval &#x2192; Bounded Multi-Turn Chat &amp; JSON Export
+  </text>
+
+  <!-- Column Headers -->
+  <rect x="24" y="88" width="220" height="32" rx="6" fill="#1e293b" stroke="#475569"/>
+  <text x="134" y="109" text-anchor="middle" fill="#fbbf24" font-size="13" font-weight="700">1. INPUTS &amp; EXTRACTION</text>
+
+  <rect x="268" y="88" width="230" height="32" rx="6" fill="#1e293b" stroke="#475569"/>
+  <text x="383" y="109" text-anchor="middle" fill="#38bdf8" font-size="13" font-weight="700">2. INDEXING &amp; EMBEDDING</text>
+
+  <rect x="522" y="88" width="236" height="32" rx="6" fill="#1e293b" stroke="#475569"/>
+  <text x="640" y="109" text-anchor="middle" fill="#c084fc" font-size="13" font-weight="700">3. PERSISTENT STORES</text>
+
+  <rect x="782" y="88" width="236" height="32" rx="6" fill="#1e293b" stroke="#475569"/>
+  <text x="900" y="109" text-anchor="middle" fill="#38bdf8" font-size="13" font-weight="700">4. RETRIEVAL &amp; MEMORY</text>
+
+  <rect x="1042" y="88" width="214" height="32" rx="6" fill="#1e293b" stroke="#475569"/>
+  <text x="1149" y="109" text-anchor="middle" fill="#34d399" font-size="13" font-weight="700">5. LLM &amp; OUTPUTS</text>
+
+  <!-- COLUMN 1: INPUTS -->
+  <rect x="24" y="140" width="220" height="105" rx="10" fill="#1e293b" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="134" y="165" text-anchor="middle" fill="#fcd34d" font-size="14" font-weight="700">Resume PDF Folder</text>
+  <text x="134" y="187" text-anchor="middle" fill="#cbd5e1" font-size="12">Scans *.pdf files</text>
+  <text x="134" y="206" text-anchor="middle" fill="#94a3b8" font-size="11">Detects new &amp; deleted files</text>
+  <text x="134" y="225" text-anchor="middle" fill="#94a3b8" font-size="11">against SQLite filenames</text>
+
+  <rect x="24" y="275" width="220" height="105" rx="10" fill="#1e293b" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="134" y="300" text-anchor="middle" fill="#fcd34d" font-size="14" font-weight="700">PdfReader (pypdf)</text>
+  <text x="134" y="322" text-anchor="middle" fill="#cbd5e1" font-size="12">Extracts full page text</text>
+  <text x="134" y="341" text-anchor="middle" fill="#94a3b8" font-size="11">Chunk size: 1000 chars</text>
+  <text x="134" y="360" text-anchor="middle" fill="#94a3b8" font-size="11">Overlap: 150 chars</text>
+
+  <rect x="24" y="455" width="220" height="150" rx="10" fill="#1e293b" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="134" y="480" text-anchor="middle" fill="#fcd34d" font-size="14" font-weight="700">Interactive User CLI</text>
+  <text x="134" y="504" text-anchor="middle" fill="#cbd5e1" font-size="12">&#x2022; Skill / Role Query</text>
+  <text x="134" y="524" text-anchor="middle" fill="#cbd5e1" font-size="12">&#x2022; Follow-up Questions</text>
+  <text x="134" y="544" text-anchor="middle" fill="#38bdf8" font-size="12">&#x2022; /new &lt;skills&gt; (force search)</text>
+  <text x="134" y="564" text-anchor="middle" fill="#34d399" font-size="12">&#x2022; /export (save shortlist)</text>
+  <text x="134" y="584" text-anchor="middle" fill="#94a3b8" font-size="11">&#x2022; exit / quit</text>
+
+  <!-- COLUMN 2: INDEXING & EMBEDDING -->
+  <rect x="268" y="140" width="230" height="125" rx="10" fill="#1e293b" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="383" y="165" text-anchor="middle" fill="#7dd3fc" font-size="14" font-weight="700">sync_and_index_folder()</text>
+  <text x="383" y="188" text-anchor="middle" fill="#cbd5e1" font-size="12">1. Purge deleted PDFs</text>
+  <text x="383" y="207" text-anchor="middle" fill="#94a3b8" font-size="11">Re-compact row_idx 0..M-1</text>
+  <text x="383" y="228" text-anchor="middle" fill="#cbd5e1" font-size="12">2. Batch insert new chunks</text>
+  <text x="383" y="247" text-anchor="middle" fill="#94a3b8" font-size="11">3. Save normalized .npy</text>
+
+  <rect x="268" y="295" width="230" height="120" rx="10" fill="#1e293b" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="383" y="320" text-anchor="middle" fill="#7dd3fc" font-size="14" font-weight="700">Ollama Embed Service</text>
+  <text x="383" y="342" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="600">model: nomic-embed-text</text>
+  <text x="383" y="364" text-anchor="middle" fill="#cbd5e1" font-size="12">Encodes chunks &amp; queries</text>
+  <text x="383" y="384" text-anchor="middle" fill="#94a3b8" font-size="11">L2-normalized float32 vectors</text>
+  <text x="383" y="402" text-anchor="middle" fill="#94a3b8" font-size="11">(norm = 1.0 in place)</text>
+
+  <!-- COLUMN 3: PERSISTENT STORES -->
+  <rect x="512" y="132" width="256" height="610" rx="12" fill="#0f172a" stroke="#475569" stroke-dasharray="6,4"/>
+  <text x="640" y="154" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="600">data/&lt;script_stem&gt;/</text>
+
+  <rect x="526" y="168" width="228" height="125" rx="10" fill="#1e293b" stroke="#a855f7" stroke-width="1.5"/>
+  <text x="640" y="192" text-anchor="middle" fill="#d8b4fe" font-size="14" font-weight="700">SQLite: chunks.db</text>
+  <text x="640" y="214" text-anchor="middle" fill="#cbd5e1" font-size="12">Table: chunks</text>
+  <text x="640" y="234" text-anchor="middle" fill="#94a3b8" font-size="11">&#x2022; row_idx (INTEGER PK)</text>
+  <text x="640" y="252" text-anchor="middle" fill="#94a3b8" font-size="11">&#x2022; filename (INDEXED)</text>
+  <text x="640" y="270" text-anchor="middle" fill="#94a3b8" font-size="11">&#x2022; text (chunk content)</text>
+
+  <rect x="526" y="312" width="228" height="115" rx="10" fill="#1e293b" stroke="#a855f7" stroke-width="1.5"/>
+  <text x="640" y="336" text-anchor="middle" fill="#d8b4fe" font-size="14" font-weight="700">NumPy: embeddings.npy</text>
+  <text x="640" y="358" text-anchor="middle" fill="#cbd5e1" font-size="12">2D float32 Matrix (N x D)</text>
+  <text x="640" y="378" text-anchor="middle" fill="#94a3b8" font-size="11">Memory-mapped (mmap_mode="r")</text>
+  <text x="640" y="396" text-anchor="middle" fill="#94a3b8" font-size="11">1-to-1 aligned with row_idx</text>
+
+  <rect x="526" y="450" width="228" height="125" rx="10" fill="#1e293b" stroke="#a855f7" stroke-width="1.5"/>
+  <text x="640" y="474" text-anchor="middle" fill="#d8b4fe" font-size="14" font-weight="700">JSON: chat_history.json</text>
+  <text x="640" y="496" text-anchor="middle" fill="#cbd5e1" font-size="12">Persistent Conversation Log</text>
+  <text x="640" y="516" text-anchor="middle" fill="#94a3b8" font-size="11">&#x2022; timestamp &amp; session_id</text>
+  <text x="640" y="534" text-anchor="middle" fill="#94a3b8" font-size="11">&#x2022; user prompt</text>
+  <text x="640" y="552" text-anchor="middle" fill="#94a3b8" font-size="11">&#x2022; assistant response</text>
+
+  <rect x="526" y="596" width="228" height="125" rx="10" fill="#1e293b" stroke="#10b981" stroke-width="1.5"/>
+  <text x="640" y="620" text-anchor="middle" fill="#6ee7b7" font-size="14" font-weight="700">shortlisted_results.json</text>
+  <text x="640" y="642" text-anchor="middle" fill="#cbd5e1" font-size="12">Exported Candidate Shortlists</text>
+  <text x="640" y="662" text-anchor="middle" fill="#94a3b8" font-size="11">&#x2022; filename &amp; role_fit</text>
+  <text x="640" y="680" text-anchor="middle" fill="#94a3b8" font-size="11">&#x2022; matching_skills</text>
+  <text x="640" y="698" text-anchor="middle" fill="#94a3b8" font-size="11">&#x2022; experience_summary</text>
+
+  <!-- COLUMN 4: RETRIEVAL & MEMORY -->
+  <rect x="782" y="140" width="236" height="135" rx="10" fill="#1e293b" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="900" y="164" text-anchor="middle" fill="#7dd3fc" font-size="14" font-weight="700">retrieve_top_candidates()</text>
+  <text x="900" y="186" text-anchor="middle" fill="#cbd5e1" font-size="12">scores = mmap_matrix @ query_vec</text>
+  <text x="900" y="206" text-anchor="middle" fill="#94a3b8" font-size="11">1. Top-12 chunks via argpartition</text>
+  <text x="900" y="224" text-anchor="middle" fill="#94a3b8" font-size="11">2. Fetch text from SQLite by PK</text>
+  <text x="900" y="242" text-anchor="middle" fill="#94a3b8" font-size="11">3. Rank top-4 candidate files</text>
+
+  <rect x="782" y="300" width="236" height="135" rx="10" fill="#1e293b" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="900" y="324" text-anchor="middle" fill="#7dd3fc" font-size="14" font-weight="700">Context Reuse Gate</text>
+  <text x="900" y="346" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="600">should_refresh_retrieval()</text>
+  <text x="900" y="368" text-anchor="middle" fill="#34d399" font-size="11">Follow-up &#x2192; Reuse active_context</text>
+  <text x="900" y="388" text-anchor="middle" fill="#38bdf8" font-size="11">New skill / /new &#x2192; Re-retrieve</text>
+  <text x="900" y="408" text-anchor="middle" fill="#94a3b8" font-size="11">Holds current candidate excerpts</text>
+
+  <rect x="782" y="460" width="236" height="155" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+  <text x="900" y="485" text-anchor="middle" fill="#7dd3fc" font-size="14" font-weight="700">Bounded Chat Memory</text>
+  <text x="900" y="507" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="600">run_chat_turn(messages)</text>
+  <text x="900" y="529" text-anchor="middle" fill="#cbd5e1" font-size="11">&#x2022; Preserves SYSTEM_PROMPT [0]</text>
+  <text x="900" y="548" text-anchor="middle" fill="#cbd5e1" font-size="11">&#x2022; Appends user + assistant turns</text>
+  <text x="900" y="567" text-anchor="middle" fill="#94a3b8" font-size="11">&#x2022; Trims to max_history_messages</text>
+  <text x="900" y="586" text-anchor="middle" fill="#94a3b8" font-size="11">  (default = 10 messages)</text>
+
+  <!-- COLUMN 5: LLM & OUTPUTS -->
+  <rect x="1042" y="240" width="214" height="165" rx="10" fill="#1e293b" stroke="#10b981" stroke-width="1.5"/>
+  <text x="1149" y="266" text-anchor="middle" fill="#6ee7b7" font-size="14" font-weight="700">Ollama Chat LLM</text>
+  <text x="1149" y="288" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="600">model: llama3.2</text>
+  <text x="1149" y="312" text-anchor="middle" fill="#cbd5e1" font-size="11">&#x2022; Multi-turn grounded Q&amp;A</text>
+  <text x="1149" y="332" text-anchor="middle" fill="#cbd5e1" font-size="11">&#x2022; Candidate comparisons</text>
+  <text x="1149" y="352" text-anchor="middle" fill="#34d399" font-size="11">&#x2022; /export JSON mode</text>
+  <text x="1149" y="372" text-anchor="middle" fill="#94a3b8" font-size="11">  (strict schema validation)</text>
+
+  <rect x="1042" y="465" width="214" height="145" rx="10" fill="#1e293b" stroke="#10b981" stroke-width="1.5"/>
+  <text x="1149" y="490" text-anchor="middle" fill="#6ee7b7" font-size="14" font-weight="700">Session Outputs</text>
+  <text x="1149" y="515" text-anchor="middle" fill="#cbd5e1" font-size="12">1. Conversational Reply</text>
+  <text x="1149" y="534" text-anchor="middle" fill="#94a3b8" font-size="11">Printed to terminal &amp; saved</text>
+  <text x="1149" y="558" text-anchor="middle" fill="#cbd5e1" font-size="12">2. Structured Shortlist</text>
+  <text x="1149" y="577" text-anchor="middle" fill="#94a3b8" font-size="11">Written on /export command</text>
+
+  <!-- ARROWS -->
+  <!-- PDF Folder -> PdfReader -->
+  <line x1="134" y1="245" x2="134" y2="270" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrowAmber)"/>
+  <!-- PdfReader -> Embed Service -->
+  <line x1="244" y1="335" x2="263" y2="335" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)"/>
+  <!-- Embed Service -> sync_and_index -->
+  <line x1="383" y1="295" x2="383" y2="270" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)"/>
+  <!-- sync_and_index -> SQLite -->
+  <line x1="498" y1="200" x2="521" y2="200" stroke="#c084fc" stroke-width="2" marker-end="url(#arrowPurple)"/>
+  <!-- sync_and_index -> NumPy -->
+  <path d="M 498 240 L 508 240 L 508 355 L 521 355" fill="none" stroke="#c084fc" stroke-width="2" marker-end="url(#arrowPurple)"/>
+
+  <!-- User CLI -> Embed Service (query) -->
+  <path d="M 244 495 L 383 495 L 383 420" fill="none" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrowAmber)"/>
+  <!-- User CLI -> Context Reuse Gate -->
+  <path d="M 244 530 L 450 530 L 450 438 L 835 438 L 835 435" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arrowBlue)"/>
+
+  <!-- SQLite <-> retrieve_top_candidates -->
+  <line x1="754" y1="205" x2="777" y2="205" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)"/>
+  <!-- NumPy -> retrieve_top_candidates -->
+  <path d="M 754 345 L 768 345 L 768 240 L 777 240" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)"/>
+
+  <!-- retrieve_top_candidates -> Context Reuse Gate -->
+  <line x1="900" y1="275" x2="900" y2="295" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)"/>
+  <!-- Context Reuse Gate -> Bounded Chat Memory -->
+  <line x1="900" y1="435" x2="900" y2="455" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)"/>
+
+  <!-- Bounded Chat Memory -> Ollama Chat LLM -->
+  <path d="M 1018 525 L 1030 525 L 1030 325 L 1037 325" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)"/>
+  <!-- Ollama Chat LLM -> Session Outputs -->
+  <line x1="1149" y1="405" x2="1149" y2="460" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)"/>
+
+  <!-- Bounded Chat Memory -> chat_history.json -->
+  <line x1="782" y1="520" x2="759" y2="520" stroke="#c084fc" stroke-width="2" marker-end="url(#arrowPurple)"/>
+  <!-- Session Outputs -> shortlisted_results.json -->
+  <path d="M 1042 580 L 900 580 L 900 665 L 759 665" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)"/>
+
+  <!-- Footer Legend -->
+  <rect x="24" y="750" width="1232" height="22" rx="4" fill="#0f172a"/>
+  <text x="640" y="765" text-anchor="middle" fill="#64748b" font-size="11">
+    Models: nomic-embed-text (Embeddings) &amp; llama3.2 (Chat / JSON Shortlist)  |  Storage: SQLite3 + Memory-Mapped NumPy (.npy) + JSON Logs
+  </text>
+</svg>

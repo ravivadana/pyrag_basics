@@ -1,3 +1,52 @@
+# Local Resume Filtering RAG Pipeline
+
+A lightweight, local-first Retrieval-Augmented Generation (RAG) system built in Python for screening and filtering candidate resumes (`.NET`, `QA`, `Java`, `AI Engineer`, etc.) from a local folder using **Ollama**, **NumPy**, and external JSON file stores.
+
+---
+
+## Features
+
+- **100% Local Execution:** Uses local Ollama models (`nomic-embed-text` for embeddings and `llama3.2` for candidate evaluation) with zero external API calls.
+- **Persistent JSON File Stores:** Saves extracted text chunks (`data/chunks.json`) and embedding vectors (`data/chunk_embeddings.json`) to disk so you do not need to re-index resumes on every run.
+- **Incremental Folder Sync:** Automatically detects newly added PDFs to embed and removes records for deleted PDFs.
+- **Fast Vectorized RAM Search:** Pre-normalizes vectors into a 2D NumPy `float32` matrix for instant cosine similarity scoring via matrix-vector dot products.
+- **Candidate-Level Grouping:** Keeps chunk metadata tied to each PDF filename so skills from different resumes are never mixed.
+- **Structured JSON Shortlist Export:** Enforces JSON output from the LLM and appends timestamped screening results to `data/shortlisted_results.json`.
+
+---
+
+## Project Structure
+
+```text
+project_folder/
+├── resume_file_store_rag.py        # Main Python RAG script
+├── resume_filter_rag.md            # Project documentation
+└── data/                           # Auto-generated external file stores
+    ├── chunks.json                 # Chunk ID, source PDF filename, and text
+    ├── chunk_embeddings.json       # Chunk ID, source PDF filename, and float vectors
+    └── shortlisted_results.json    # Saved screening queries and shortlisted candidates
+```
+
+---
+
+## Prerequisites
+
+1. **Install Ollama** on your system and pull the required local models:
+   ```bash
+   ollama pull nomic-embed-text
+   ollama pull llama3.2
+   ```
+
+2. **Install Python dependencies:**
+   ```bash
+   pip install ollama pypdf numpy
+   ```
+
+---
+
+## Complete Source Code (`resume_file_store_rag.py`)
+
+```python
 import json
 import os
 from collections import defaultdict
@@ -192,7 +241,6 @@ def filter_and_export_profiles(metadata, norm_matrix, skill_requirement):
     raw_output = response["message"]["content"]
     try:
         parsed = json.loads(raw_output)
-        # Handle both {"candidates": [...]} or direct [...]
         shortlisted = parsed if isinstance(parsed, list) else next(iter(parsed.values()), [])
     except json.JSONDecodeError:
         shortlisted = []
@@ -230,6 +278,38 @@ if __name__ == "__main__":
         if skills.lower() in ("exit", "quit"):
             break
         if skills:
-            print("\n--- Shortlisted Candidates (Saved to data/shortlisted_results.json) ---\n")
+            print("\n--- Shortlisted Candidates (Saved to shortlisted_results.json) ---\n")
             print(filter_and_export_profiles(ram_metadata, ram_matrix, skills))
             print("\n---------------------------------------------------------------------\n")
+```
+
+---
+
+## How It Works
+
+1. **Incremental Indexing (`sync_and_index_folder`):**
+   - Compares PDF filenames in your target directory against `data/chunks.json`.
+   - Embeds only newly added resumes and purges deleted ones, saving updated JSON stores to `data/`.
+2. **In-Memory Loading (`load_stores_into_ram`):**
+   - Reads `chunks.json` and `chunk_embeddings.json` into RAM and normalizes all embedding vectors into a NumPy `float32` matrix.
+3. **Candidate Retrieval (`retrieve_top_candidates`):**
+   - Embeds your required skill prompt, computes cosine similarity across all chunks via `norm_matrix @ query_norm`, and groups top excerpts by candidate filename.
+4. **LLM Screening & Export (`filter_and_export_profiles`):**
+   - Prompts `llama3.2` in strict JSON mode to verify candidate fit without hallucinating skills, prints the shortlist, and appends the result to `data/shortlisted_results.json`.
+
+---
+
+## Usage Example
+
+1. Run the script:
+   ```bash
+   python resume_file_store_rag.py
+   ```
+2. Provide the path to your resume folder when prompted:
+   ```text
+   Enter folder path containing resume PDFs: C:\resumes
+   ```
+3. Enter role or skill requirements to filter candidates:
+   ```text
+   Enter required skills/role to filter (or 'exit'): Senior .NET developer with C#, .NET Core, Azure, and SQL Server
+   ```

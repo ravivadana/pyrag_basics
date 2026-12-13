@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Flow Diagram — 001_extract_graph_from_chunks_rag.py</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #090d16;
+      color: #e2e8f0;
+    }
+    code, pre, .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .svg-node {
+      cursor: pointer;
+      transition: transform 0.18s ease, filter 0.18s ease, opacity 0.2s ease;
+    }
+    .svg-node:hover {
+      filter: brightness(1.15) drop-shadow(0 0 10px rgba(56, 189, 248, 0.35));
+    }
+    .svg-node.active-node rect.node-box {
+      stroke-width: 2.5px;
+      filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.55));
+    }
+    .svg-node.dimmed {
+      opacity: 0.35;
+    }
+    .flow-edge {
+      transition: opacity 0.2s ease, stroke-width 0.2s ease;
+    }
+    .flow-edge.dimmed {
+      opacity: 0.2;
+    }
+    .flow-edge.active-edge {
+      stroke-width: 2.6px;
+      opacity: 1;
+    }
+    /* Custom scrollbar for SVG container */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+      border-radius: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 6px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+    <!-- Header Banner -->
+    <header class="rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800/90 border border-slate-800 p-5 sm:p-7 shadow-xl">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-300 text-xs font-medium mb-3">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            Chunk-Level Graph RAG Pipeline Architecture
+          </div>
+          <h1 class="text-xl sm:text-2xl lg:text-3xl font-bold text-white tracking-tight">
+            Data Flow &amp; Execution Guide: <code class="text-sky-400 text-lg sm:text-2xl">001_extract_graph_from_chunks_rag.py</code>
+          </h1>
+          <p class="text-slate-400 text-sm sm:text-base mt-1.5 max-w-3xl">
+            End-to-end local resume screening architecture combining incremental PDF sync, batched embeddings, SQLite knowledge graph extraction, memory-mapped vector search, and persistent session memory.
+          </p>
+        </div>
+
+        <!-- Technical Metadata Badges -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2 text-xs shrink-0">
+          <div class="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2">
+            <span class="text-slate-500 block">Embed Model</span>
+            <code class="text-sky-300 font-semibold">nomic-embed-text</code>
+          </div>
+          <div class="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2">
+            <span class="text-slate-500 block">LLM / Graph Model</span>
+            <code class="text-purple-300 font-semibold">llama3.2</code>
+          </div>
+          <div class="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2">
+            <span class="text-slate-500 block">Batch &amp; Keep-Alive</span>
+            <code class="text-emerald-300 font-semibold">batch=24 | 10m</code>
+          </div>
+          <div class="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2">
+            <span class="text-slate-500 block">Storage Engine</span>
+            <code class="text-amber-300 font-semibold">SQLite + mmap .npy</code>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Interactive Stage Selector Pills -->
+    <section class="rounded-2xl bg-slate-900/70 border border-slate-800 p-4 sm:p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400">
+          Interactive Pipeline Explorer <span class="text-slate-500 font-normal normal-case">(Click a stage pill or diagram block to inspect)</span>
+        </h2>
+        <button id="resetBtn" onclick="selectStage('all')" class="self-start sm:self-auto px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+          Show Full Pipeline
+        </button>
+      </div>
+
+      <div class="flex flex-wrap gap-2" id="stagePills">
+        <button data-stage="all" onclick="selectStage('all')" class="stage-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-sky-500/20 text-sky-300 border border-sky-500/50 transition">
+          All Stages
+        </button>
+        <button data-stage="stage1" onclick="selectStage('stage1')" class="stage-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-amber-500/50 transition">
+          1. PDF Sync &amp; Re-indexing
+        </button>
+        <button data-stage="stage2" onclick="selectStage('stage2')" class="stage-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-sky-500/50 transition">
+          2. Batched Vector Embedding
+        </button>
+        <button data-stage="stage3" onclick="selectStage('stage3')" class="stage-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-purple-500/50 transition">
+          3. Chunk Graph Extraction
+        </button>
+        <button data-stage="stage4" onclick="selectStage('stage4')" class="stage-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-cyan-500/50 transition">
+          4. Hybrid Vector + Graph Retrieval
+        </button>
+        <button data-stage="stage5" onclick="selectStage('stage5')" class="stage-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-emerald-500/50 transition">
+          5. Session Memory &amp; JSON Export
+        </button>
+      </div>
+    </section>
+
+    <!-- Main Interactive SVG Data Flow Diagram -->
+    <section class="rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:p-6 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-4 text-xs text-slate-400">
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-amber-500/30 border border-amber-400"></span> Offline Sync &amp; Ingestion</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-purple-500/30 border border-purple-400"></span> SQLite + NumPy Persistence</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-sky-500/30 border border-sky-400"></span> Online Query &amp; Graph Traversal</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-500/30 border border-emerald-400"></span> Memory &amp; JSON Export</span>
+        </div>
+        <span class="text-xs text-slate-500 mono">outputs/001_extract_graph_from_chunks_rag/</span>
+      </div>
+
+      <div class="w-full overflow-x-auto rounded-xl bg-slate-950/90 border border-slate-800/90 p-2">
+        <svg id="flowSvg" viewBox="0 0 1280 760" class="w-full min-w-[980px] h-auto select-none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+            </marker>
+            <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+            </marker>
+            <marker id="arrowPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc" />
+            </marker>
+            <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+            </marker>
+          </defs>
+
+          <!-- TOP LANE BACKGROUND: OFFLINE / INCREMENTAL SYNC PIPELINE -->
+          <rect x="16" y="14" width="1248" height="255" rx="14" fill="#0f172a" stroke="#1e293b" stroke-width="1.5" />
+          <text x="32" y="38" fill="#fbbf24" font-size="12" font-weight="700" letter-spacing="0.8">
+            PIPELINE A — INCREMENTAL FOLDER SYNC, BATCHED EMBEDDING &amp; CHUNK GRAPH EXTRACTION
+          </text>
+
+          <!-- MIDDLE LANE BACKGROUND: PERSISTENT STORAGE LAYER -->
+          <rect x="16" y="284" width="1248" height="190" rx="14" fill="#0f172a" stroke="#334155" stroke-dasharray="6,4" stroke-width="1.5" />
+          <text x="32" y="308" fill="#c084fc" font-size="12" font-weight="700" letter-spacing="0.8">
+            PERSISTENT ARTIFACTS — outputs/001_extract_graph_from_chunks_rag/ (SQLite chunks.db + NumPy embeddings.npy + JSON)
+          </text>
+
+          <!-- BOTTOM LANE BACKGROUND: ONLINE HYBRID RETRIEVAL, MEMORY & EXPORT -->
+          <rect x="16" y="488" width="1248" height="256" rx="14" fill="#0f172a" stroke="#1e293b" stroke-width="1.5" />
+          <text x="32" y="512" fill="#38bdf8" font-size="12" font-weight="700" letter-spacing="0.8">
+            PIPELINE B — ONLINE HYBRID VECTOR + GRAPH RETRIEVAL, SQLITE CHAT MEMORY &amp; SHORTLIST EXPORT
+          </text>
+
+          <!-- ==================== TOP LANE NODES ==================== -->
+          <!-- Node S1A: Resume PDF Folder -->
+          <g class="svg-node" data-stages="stage1" onclick="selectStage('stage1')">
+            <rect class="node-box" x="34" y="56" width="235" height="192" rx="12" fill="#1e293b" stroke="#f59e0b" stroke-width="1.6" />
+            <text x="151" y="82" text-anchor="middle" fill="#fcd34d" font-size="13.5" font-weight="700">1A. Resume PDF Folder</text>
+            <text x="151" y="102" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">sync_and_index_folder()</text>
+            <line x1="50" y1="114" x2="253" y2="114" stroke="#334155" />
+            <text x="48" y="135" fill="#cbd5e1" font-size="11.5">&#8226; Scans *.pdf vs SQLite chunks</text>
+            <text x="48" y="155" fill="#cbd5e1" font-size="11.5">&#8226; Purges deleted PDFs &amp; compacts</text>
+            <text x="58" y="172" fill="#94a3b8" font-size="11">row_idx (0..N-1) across tables</text>
+            <text x="48" y="193" fill="#cbd5e1" font-size="11.5">&#8226; PdfReader text extraction</text>
+            <text x="48" y="213" fill="#fbbf24" font-size="11" font-family="JetBrains Mono">chunk_size=1000, overlap=150</text>
+            <text x="48" y="233" fill="#94a3b8" font-size="10.5">Outputs: pending_chunks[]</text>
+          </g>
+
+          <!-- Node S2: Batched Vector Embedding -->
+          <g class="svg-node" data-stages="stage2" onclick="selectStage('stage2')">
+            <rect class="node-box" x="315" y="56" width="275" height="192" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6" />
+            <text x="452" y="82" text-anchor="middle" fill="#7dd3fc" font-size="13.5" font-weight="700">2. Batched Vector Embedding</text>
+            <text x="452" y="102" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">embed_texts_in_batches()</text>
+            <line x1="331" y1="114" x2="574" y2="114" stroke="#334155" />
+            <text x="331" y="135" fill="#e2e8f0" font-size="11.5" font-weight="600">Model: nomic-embed-text</text>
+            <text x="331" y="155" fill="#cbd5e1" font-size="11.5">&#8226; Batches of EMBED_BATCH_SIZE=24</text>
+            <text x="331" y="175" fill="#cbd5e1" font-size="11.5">&#8226; OLLAMA_KEEP_ALIVE = "10m"</text>
+            <text x="331" y="195" fill="#cbd5e1" font-size="11.5">&#8226; Row-wise L2 normalization (float32)</text>
+            <text x="331" y="215" fill="#38bdf8" font-size="11" font-family="JetBrains Mono">np.vstack([matrix, new_block])</text>
+            <text x="331" y="234" fill="#94a3b8" font-size="10.5">Logs batch timing &amp; chunk throughput</text>
+          </g>
+
+          <!-- Node S3A: Chunk-Level Graph Extraction -->
+          <g class="svg-node" data-stages="stage3" onclick="selectStage('stage3')">
+            <rect class="node-box" x="636" y="56" width="295" height="192" rx="12" fill="#1e293b" stroke="#c084fc" stroke-width="1.6" />
+            <text x="783" y="82" text-anchor="middle" fill="#e9d5ff" font-size="13.5" font-weight="700">3A. Chunk Graph Extraction</text>
+            <text x="783" y="102" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">extract_graph_from_chunk()</text>
+            <line x1="652" y1="114" x2="915" y2="114" stroke="#334155" />
+            <text x="652" y="135" fill="#e2e8f0" font-size="11.5" font-weight="600">Model: llama3.2 (format="json")</text>
+            <text x="652" y="155" fill="#cbd5e1" font-size="11">&#8226; Nodes: CANDIDATE, SKILL, ROLE,</text>
+            <text x="662" y="171" fill="#94a3b8" font-size="10.5">COMPANY, EDUCATION, DOMAIN</text>
+            <text x="652" y="191" fill="#cbd5e1" font-size="11">&#8226; Edges: HAS_SKILL, HELD_ROLE,</text>
+            <text x="662" y="207" fill="#94a3b8" font-size="10.5">WORKED_AT, STUDIED_AT, EXPERIENCED_IN</text>
+            <text x="652" y="231" fill="#c084fc" font-size="10.5">Grounded strictly in chunk_text[:2500]</text>
+          </g>
+
+          <!-- Node S3B: Graph Upsert & Linking -->
+          <g class="svg-node" data-stages="stage3" onclick="selectStage('stage3')">
+            <rect class="node-box" x="977" y="56" width="268" height="192" rx="12" fill="#1e293b" stroke="#c084fc" stroke-width="1.6" />
+            <text x="1111" y="82" text-anchor="middle" fill="#e9d5ff" font-size="13.5" font-weight="700">3B. Graph Node &amp; Edge Store</text>
+            <text x="1111" y="102" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">store_chunk_graph() / upsert_node()</text>
+            <line x1="993" y1="114" x2="1229" y2="114" stroke="#334155" />
+            <text x="993" y="136" fill="#cbd5e1" font-size="11.5">&#8226; Normalizes names (norm_name)</text>
+            <text x="993" y="156" fill="#cbd5e1" font-size="11.5">&#8226; Deduplicates per (norm_name,</text>
+            <text x="1003" y="172" fill="#94a3b8" font-size="10.5">node_type, filename, chunk_row_idx)</text>
+            <text x="993" y="194" fill="#cbd5e1" font-size="11.5">&#8226; Resolves source_node_id &amp;</text>
+            <text x="1003" y="210" fill="#94a3b8" font-size="10.5">target_node_id foreign keys</text>
+            <text x="993" y="233" fill="#c084fc" font-size="10.5">Commits triples to chunks.db</text>
+          </g>
+
+          <!-- ==================== MIDDLE LANE: STORAGE STORES ==================== -->
+          <!-- Store 1: SQLite chunks -->
+          <g class="svg-node" data-stages="stage1 stage4" onclick="selectStage('stage1')">
+            <rect class="node-box" x="34" y="324" width="250" height="134" rx="11" fill="#1e1b4b" stroke="#818cf8" stroke-width="1.6" />
+            <text x="159" y="348" text-anchor="middle" fill="#c7d2fe" font-size="13" font-weight="700">SQLite: chunks</text>
+            <text x="159" y="366" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="JetBrains Mono">chunks.db &#8594; table: chunks</text>
+            <line x1="48" y1="376" x2="270" y2="376" stroke="#312e81" />
+            <text x="48" y="395" fill="#e2e8f0" font-size="11" font-family="JetBrains Mono">row_idx INTEGER PRIMARY KEY</text>
+            <text x="48" y="413" fill="#cbd5e1" font-size="11" font-family="JetBrains Mono">filename TEXT (INDEXED)</text>
+            <text x="48" y="431" fill="#cbd5e1" font-size="11" font-family="JetBrains Mono">text TEXT NOT NULL</text>
+          </g>
+
+          <!-- Store 2: NumPy embeddings.npy -->
+          <g class="svg-node" data-stages="stage2 stage4" onclick="selectStage('stage2')">
+            <rect class="node-box" x="306" y="324" width="265" height="134" rx="11" fill="#172554" stroke="#38bdf8" stroke-width="1.6" />
+            <text x="438" y="348" text-anchor="middle" fill="#bae6fd" font-size="13" font-weight="700">NumPy: embeddings.npy</text>
+            <text x="438" y="366" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="JetBrains Mono">np.load(..., mmap_mode="r")</text>
+            <line x1="320" y1="376" x2="557" y2="376" stroke="#1e3a8a" />
+            <text x="320" y="395" fill="#e2e8f0" font-size="11">&#8226; Shape: (N_chunks, D_embed) float32</text>
+            <text x="320" y="413" fill="#cbd5e1" font-size="11">&#8226; Unit L2-normalized rows (norm=1)</text>
+            <text x="320" y="431" fill="#38bdf8" font-size="11">&#8226; 1:1 aligned with chunks.row_idx</text>
+          </g>
+
+          <!-- Store 3: SQLite graph_nodes & graph_edges -->
+          <g class="svg-node" data-stages="stage3 stage4" onclick="selectStage('stage3')">
+            <rect class="node-box" x="593" y="324" width="350" height="134" rx="11" fill="#2e1065" stroke="#c084fc" stroke-width="1.6" />
+            <text x="768" y="348" text-anchor="middle" fill="#f3e8ff" font-size="13" font-weight="700">SQLite: graph_nodes &amp; graph_edges</text>
+            <text x="768" y="366" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="JetBrains Mono">chunks.db &#8594; Knowledge Graph Tables</text>
+            <line x1="607" y1="376" x2="929" y2="376" stroke="#4c1d95" />
+            <text x="607" y="395" fill="#e2e8f0" font-size="10.5" font-family="JetBrains Mono">graph_nodes(id, name, norm_name, node_type, chunk_row_idx)</text>
+            <text x="607" y="413" fill="#e2e8f0" font-size="10.5" font-family="JetBrains Mono">graph_edges(id, source_node_id, relation, target_node_id)</text>
+            <text x="607" y="432" fill="#d8b4fe" font-size="10.5">Indexed on norm_name, filename, source_node_id, target_node_id</text>
+          </g>
+
+          <!-- Store 4: SQLite chat_memory + shortlisted_results.json -->
+          <g class="svg-node" data-stages="stage5" onclick="selectStage('stage5')">
+            <rect class="node-box" x="965" y="324" width="280" height="134" rx="11" fill="#064e3b" stroke="#34d399" stroke-width="1.6" />
+            <text x="1105" y="348" text-anchor="middle" fill="#a7f3d0" font-size="13" font-weight="700">Memory &amp; Export Stores</text>
+            <text x="1105" y="366" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="JetBrains Mono">chat_memory + shortlisted_results.json</text>
+            <line x1="979" y1="376" x2="1231" y2="376" stroke="#065f46" />
+            <text x="979" y="395" fill="#e2e8f0" font-size="10.5" font-family="JetBrains Mono">chat_memory(id, session_id, role, content)</text>
+            <text x="979" y="414" fill="#6ee7b7" font-size="10.5" font-family="JetBrains Mono">shortlisted_results.json</text>
+            <text x="979" y="432" fill="#cbd5e1" font-size="10.5">Stores session history &amp; candidate JSON</text>
+          </g>
+
+          <!-- ==================== BOTTOM LANE NODES ==================== -->
+          <!-- Node S4A: User Query & Vector Seed Search -->
+          <g class="svg-node" data-stages="stage4" onclick="selectStage('stage4')">
+            <rect class="node-box" x="34" y="528" width="275" height="196" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6" />
+            <text x="171" y="553" text-anchor="middle" fill="#7dd3fc" font-size="13.5" font-weight="700">4A. Query &amp; Vector Seed Search</text>
+            <text x="171" y="572" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">retrieve_graph_rag_context()</text>
+            <line x1="50" y1="584" x2="293" y2="584" stroke="#334155" />
+            <text x="50" y="604" fill="#cbd5e1" font-size="11.5">&#8226; Embeds query via nomic-embed-text</text>
+            <text x="50" y="624" fill="#38bdf8" font-size="11" font-family="JetBrains Mono">scores = mmap_matrix @ query_vec</text>
+            <text x="50" y="644" fill="#cbd5e1" font-size="11.5">&#8226; np.argpartition top_chunks = 10</text>
+            <text x="50" y="664" fill="#cbd5e1" font-size="11.5">&#8226; Picks top_candidates = 4 seed_files</text>
+            <text x="50" y="684" fill="#94a3b8" font-size="11">&#8226; Passes top 6 seed_row_indices</text>
+            <text x="50" y="706" fill="#7dd3fc" font-size="10.5">Zero-copy memory-mapped dot product</text>
+          </g>
+
+          <!-- Node S4B: Graph Neighborhood Expansion -->
+          <g class="svg-node" data-stages="stage4" onclick="selectStage('stage4')">
+            <rect class="node-box" x="352" y="528" width="305" height="196" rx="12" fill="#1e293b" stroke="#c084fc" stroke-width="1.6" />
+            <text x="504" y="553" text-anchor="middle" fill="#e9d5ff" font-size="13.5" font-weight="700">4B. Graph Neighborhood Expansion</text>
+            <text x="504" y="572" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">expand_graph_neighborhood()</text>
+            <line x1="368" y1="584" x2="641" y2="584" stroke="#334155" />
+            <text x="368" y="604" fill="#cbd5e1" font-size="11">&#8226; Matches query terms (norm_name LIKE)</text>
+            <text x="368" y="623" fill="#cbd5e1" font-size="11">&#8226; Matches nodes in seed_filenames</text>
+            <text x="368" y="643" fill="#e9d5ff" font-size="11" font-family="JetBrains Mono">JOIN graph_edges + graph_nodes (LIMIT 35)</text>
+            <text x="368" y="663" fill="#cbd5e1" font-size="11">&#8226; Collects cross-chunk row_idx links</text>
+            <text x="368" y="683" fill="#cbd5e1" font-size="11">&#8226; Fetches text via fetch_chunk_texts</text>
+            <text x="368" y="706" fill="#c084fc" font-size="10.5">Builds Triples + Supporting Excerpts</text>
+          </g>
+
+          <!-- Node S5A: Multi-Turn Reasoning & Session Memory -->
+          <g class="svg-node" data-stages="stage5" onclick="selectStage('stage5')">
+            <rect class="node-box" x="700" y="528" width="275" height="196" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="1.6" />
+            <text x="837" y="553" text-anchor="middle" fill="#6ee7b7" font-size="13.5" font-weight="700">5A. Grounded Chat &amp; Memory</text>
+            <text x="837" y="572" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">run_graph_rag_turn()</text>
+            <line x1="716" y1="584" x2="959" y2="584" stroke="#334155" />
+            <text x="716" y="604" fill="#cbd5e1" font-size="11">&#8226; Saves user payload to chat_memory</text>
+            <text x="716" y="623" fill="#cbd5e1" font-size="11">&#8226; Loads last 10 turns by session_id</text>
+            <text x="716" y="643" fill="#6ee7b7" font-size="11" font-family="JetBrains Mono">ollama.chat(model="llama3.2")</text>
+            <text x="716" y="663" fill="#cbd5e1" font-size="11">&#8226; Saves assistant reply to SQLite</text>
+            <text x="716" y="683" fill="#cbd5e1" font-size="11">&#8226; Prints answer + graph edge count</text>
+            <text x="716" y="706" fill="#34d399" font-size="10.5">Resumable across CLI restarts</text>
+          </g>
+
+          <!-- Node S5B: JSON Shortlist Export -->
+          <g class="svg-node" data-stages="stage5" onclick="selectStage('stage5')">
+            <rect class="node-box" x="1016" y="528" width="230" height="196" rx="12" fill="#1e293b" stroke="#10b981" stroke-width="1.6" />
+            <text x="1131" y="553" text-anchor="middle" fill="#6ee7b7" font-size="13.5" font-weight="700">5B. /export Shortlist</text>
+            <text x="1131" y="572" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="JetBrains Mono">export_shortlist_from_graph_context</text>
+            <line x1="1032" y1="584" x2="1230" y2="584" stroke="#334155" />
+            <text x="1032" y="605" fill="#cbd5e1" font-size="11">&#8226; Triggered by user /export</text>
+            <text x="1032" y="625" fill="#cbd5e1" font-size="11">&#8226; Combines Graph Context +</text>
+            <text x="1042" y="641" fill="#94a3b8" font-size="10.5">recent chat_memory turns</text>
+            <text x="1032" y="662" fill="#6ee7b7" font-size="11" font-family="JetBrains Mono">llama3.2 (format="json")</text>
+            <text x="1032" y="683" fill="#cbd5e1" font-size="11">&#8226; Appends structured candidates</text>
+            <text x="1032" y="706" fill="#34d399" font-size="10.5">&#8594; shortlisted_results.json</text>
+          </g>
+
+          <!-- ==================== ARROWS / DATA FLOW PATHS ==================== -->
+          <!-- Top Lane Horizontal Flow -->
+          <line class="flow-edge" data-stages="stage1 stage2" x1="269" y1="152" x2="309" y2="152" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrowAmber)" />
+          <line class="flow-edge" data-stages="stage2 stage3" x1="590" y1="152" x2="630" y2="152" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)" />
+          <line class="flow-edge" data-stages="stage3" x1="931" y1="152" x2="971" y2="152" stroke="#c084fc" stroke-width="2" marker-end="url(#arrowPurple)" />
+
+          <!-- Top Lane -> Storage Writes -->
+          <line class="flow-edge" data-stages="stage1" x1="151" y1="248" x2="151" y2="318" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrowAmber)" />
+          <line class="flow-edge" data-stages="stage2" x1="445" y1="248" x2="445" y2="318" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)" />
+          <path class="flow-edge" data-stages="stage3" d="M 1111 248 L 1111 274 L 775 274 L 775 318" fill="none" stroke="#c084fc" stroke-width="2" marker-end="url(#arrowPurple)" />
+
+          <!-- Storage -> Bottom Lane Reads -->
+          <line class="flow-edge" data-stages="stage4" x1="380" y1="458" x2="380" y2="482" stroke="#38bdf8" stroke-width="1.8" />
+          <path class="flow-edge" data-stages="stage4" d="M 380 458 L 380 480 L 171 480 L 171 522" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)" />
+
+          <path class="flow-edge" data-stages="stage4" d="M 768 458 L 768 480 L 504 480 L 504 522" fill="none" stroke="#c084fc" stroke-width="2" marker-end="url(#arrowPurple)" />
+          <path class="flow-edge" data-stages="stage4" d="M 159 458 L 159 472 L 455 472 L 455 522" fill="none" stroke="#818cf8" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arrowBlue)" />
+
+          <!-- Bottom Lane Horizontal Flow -->
+          <line class="flow-edge" data-stages="stage4" x1="309" y1="626" x2="346" y2="626" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)" />
+          <line class="flow-edge" data-stages="stage4 stage5" x1="657" y1="626" x2="694" y2="626" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)" />
+          <line class="flow-edge" data-stages="stage5" x1="975" y1="626" x2="1010" y2="626" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)" />
+
+          <!-- Bottom Lane <-> Memory & Export Stores -->
+          <path class="flow-edge" data-stages="stage5" d="M 837 528 L 837 480 L 1060 480 L 1060 464" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)" />
+          <line class="flow-edge" data-stages="stage5" x1="1145" y1="528" x2="1145" y2="464" stroke="#10b981" stroke-width="2" marker-end="url(#arrowGreen)" />
+        </svg>
+      </div>
+    </section>
+
+    <!-- Dynamic Stage Detail Card -->
+    <section id="stageDetailCard" class="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 sm:p-6 shadow-lg transition-all">
+      <div class="flex flex-col md:flex-row md:items-start justify-between gap-4 border-b border-slate-800 pb-4 mb-4">
+        <div>
+          <span id="detailBadge" class="inline-block px-2.5 py-0.5 rounded-md text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/30 mb-2">
+            FULL PIPELINE OVERVIEW
+          </span>
+          <h3 id="detailTitle" class="text-lg sm:text-xl font-bold text-white">
+            End-to-End Hybrid Vector + Knowledge Graph Screening Workflow
+          </h3>
+          <p id="detailSubtitle" class="text-sm text-slate-400 mt-1">
+            Select any stage button above or click a block in the diagram to inspect its exact functions, SQL queries, and optimizations.
+          </p>
+        </div>
+        <div id="detailFunctions" class="flex flex-wrap gap-1.5 shrink-0">
+          <code class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs text-sky-300">sync_and_index_folder()</code>
+          <code class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs text-purple-300">retrieve_graph_rag_context()</code>
+          <code class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs text-emerald-300">run_graph_rag_turn()</code>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+        <div class="rounded-xl bg-slate-950/70 border border-slate-800/90 p-4">
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Inputs &amp; Triggers</h4>
+          <ul id="detailInputs" class="space-y-1.5 text-slate-300 text-xs sm:text-sm list-disc list-inside">
+            <li>Directory of candidate resume PDFs (<code class="text-amber-300">*.pdf</code>)</li>
+            <li>Interactive recruiter queries &amp; <code class="text-emerald-300">/export</code> commands</li>
+            <li>Optional <code class="text-sky-300">session_id</code> to resume prior SQLite sessions</li>
+          </ul>
+        </div>
+        <div class="rounded-xl bg-slate-950/70 border border-slate-800/90 p-4">
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Core Processing &amp; Optimizations</h4>
+          <ul id="detailProcess" class="space-y-1.5 text-slate-300 text-xs sm:text-sm list-disc list-inside">
+            <li>Batched embedding (<code class="text-sky-300">EMBED_BATCH_SIZE = 24</code>) with <code class="text-sky-300">keep_alive="10m"</code></li>
+            <li>Per-chunk entity/edge JSON extraction via <code class="text-purple-300">llama3.2</code></li>
+            <li>Zero-copy <code class="text-sky-300">mmap_mode="r"</code> cosine search + 35-edge graph expansion</li>
+          </ul>
+        </div>
+        <div class="rounded-xl bg-slate-950/70 border border-slate-800/90 p-4">
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Outputs &amp; State Updates</h4>
+          <ul id="detailOutputs" class="space-y-1.5 text-slate-300 text-xs sm:text-sm list-disc list-inside">
+            <li>SQLite <code class="text-purple-300">chunks.db</code> (4 synchronized tables)</li>
+            <li>L2-normalized <code class="text-sky-300">embeddings.npy</code> float32 matrix</li>
+            <li>Grounded answers + <code class="text-emerald-300">shortlisted_results.json</code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SQLite Schema & Storage Artifacts Reference -->
+    <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5 sm:p-6 shadow-xl">
+      <div class="mb-4">
+        <h2 class="text-base sm:text-lg font-bold text-white">SQLite Schema &amp; Storage Artifacts Reference</h2>
+        <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+          Exact tables, columns, indexes, and files created automatically inside <code class="text-sky-300">outputs/001_extract_graph_from_chunks_rag/</code>.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+        <!-- Table: chunks -->
+        <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-bold text-indigo-300 mono text-sm">table: chunks</span>
+            <span class="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/30">chunks.db</span>
+          </div>
+          <ul class="space-y-1 text-slate-300 mono">
+            <li><span class="text-amber-300">row_idx</span> INTEGER PRIMARY KEY</li>
+            <li><span class="text-sky-300">filename</span> TEXT NOT NULL</li>
+            <li><span class="text-slate-400">text</span> TEXT NOT NULL</li>
+          </ul>
+          <p class="text-slate-500 mt-2">Index: <code class="text-slate-400">idx_chunks_filename(filename)</code>. Aligned 1:1 with <code class="text-slate-400">embeddings.npy</code> row indices.</p>
+        </div>
+
+        <!-- Table: graph_nodes -->
+        <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-bold text-purple-300 mono text-sm">table: graph_nodes</span>
+            <span class="px-2 py-0.5 rounded bg-purple-500/10 text-purple-300 border border-purple-500/30">chunks.db</span>
+          </div>
+          <ul class="space-y-1 text-slate-300 mono">
+            <li><span class="text-amber-300">id</span> INTEGER PRIMARY KEY AUTOINCREMENT</li>
+            <li><span class="text-sky-300">name, norm_name</span> TEXT NOT NULL</li>
+            <li><span class="text-purple-300">node_type</span> TEXT (CANDIDATE|SKILL|ROLE|...)</li>
+            <li><span class="text-slate-400">filename, chunk_row_idx</span></li>
+          </ul>
+          <p class="text-slate-500 mt-2">Unique on <code class="text-slate-400">(norm_name, node_type, filename, chunk_row_idx)</code>.</p>
+        </div>
+
+        <!-- Table: graph_edges -->
+        <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-bold text-purple-300 mono text-sm">table: graph_edges</span>
+            <span class="px-2 py-0.5 rounded bg-purple-500/10 text-purple-300 border border-purple-500/30">chunks.db</span>
+          </div>
+          <ul class="space-y-1 text-slate-300 mono">
+            <li><span class="text-amber-300">id</span> INTEGER PRIMARY KEY AUTOINCREMENT</li>
+            <li><span class="text-sky-300">source_node_id</span> FK &#8594; graph_nodes(id)</li>
+            <li><span class="text-purple-300">relation</span> TEXT (HAS_SKILL|WORKED_AT|...)</li>
+            <li><span class="text-sky-300">target_node_id</span> FK &#8594; graph_nodes(id)</li>
+            <li><span class="text-slate-400">filename, chunk_row_idx</span></li>
+          </ul>
+          <p class="text-slate-500 mt-2">Indexes on <code class="text-slate-400">source_node_id</code> and <code class="text-slate-400">target_node_id</code>.</p>
+        </div>
+
+        <!-- Table: chat_memory -->
+        <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-bold text-emerald-300 mono text-sm">table: chat_memory</span>
+            <span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">chunks.db</span>
+          </div>
+          <ul class="space-y-1 text-slate-300 mono">
+            <li><span class="text-amber-300">id</span> INTEGER PRIMARY KEY AUTOINCREMENT</li>
+            <li><span class="text-sky-300">session_id</span> TEXT NOT NULL</li>
+            <li><span class="text-emerald-300">role</span> CHECK('user' | 'assistant')</li>
+            <li><span class="text-slate-400">content, timestamp</span> TEXT</li>
+          </ul>
+          <p class="text-slate-500 mt-2">Index: <code class="text-slate-400">idx_chat_memory_session(session_id, id)</code>.</p>
+        </div>
+
+        <!-- File: embeddings.npy -->
+        <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-bold text-sky-300 mono text-sm">embeddings.npy</span>
+            <span class="px-2 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/30">NumPy float32</span>
+          </div>
+          <ul class="space-y-1 text-slate-300">
+            <li>2D array of shape <code class="text-sky-300">(total_chunks, embedding_dim)</code></li>
+            <li>Each vector pre-normalized (<code class="text-sky-300">L2 norm == 1.0</code>)</li>
+            <li>Opened via <code class="text-sky-300">np.load(..., mmap_mode="r")</code> for fast cosine dot products</li>
+          </ul>
+        </div>
+
+        <!-- File: shortlisted_results.json -->
+        <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-bold text-emerald-300 mono text-sm">shortlisted_results.json</span>
+            <span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">JSON Export</span>
+          </div>
+          <ul class="space-y-1 text-slate-300">
+            <li>Appended whenever <code class="text-emerald-300">/export</code> is triggered</li>
+            <li>Stores <code class="text-slate-300">timestamp</code>, <code class="text-slate-300">session_id</code>, <code class="text-slate-300">required_skills</code></li>
+            <li>Candidate items: <code class="text-emerald-300">filename, role_fit, matching_skills, experience_summary</code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const STAGE_DATA = {
+      all: {
+        badge: "FULL PIPELINE OVERVIEW",
+        badgeClass: "bg-sky-500/20 text-sky-300 border-sky-500/30",
+        title: "End-to-End Hybrid Vector + Knowledge Graph Screening Workflow",
+        subtitle: "Select any stage button above or click a block in the diagram to inspect its exact functions, SQL queries, and optimizations.",
+        functions: ["sync_and_index_folder()", "embed_texts_in_batches()", "extract_graph_from_chunk()", "retrieve_graph_rag_context()", "run_graph_rag_turn()"],
+        inputs: [
+          "Directory of candidate resume PDFs (*.pdf)",
+          "Interactive recruiter queries & /export commands",
+          "Optional session_id to resume prior SQLite sessions"
+        ],
+        process: [
+          "Batched embedding (EMBED_BATCH_SIZE = 24) with keep_alive='10m'",
+          "Per-chunk entity/edge JSON extraction via llama3.2",
+          "Zero-copy mmap_mode='r' cosine search + 35-edge graph expansion"
+        ],
+        outputs: [
+          "SQLite chunks.db (4 synchronized tables)",
+          "L2-normalized embeddings.npy float32 matrix",
+          "Grounded answers + shortlisted_results.json"
+        ]
+      },
+      stage1: {
+        badge: "STAGE 1 — INCREMENTAL SYNC & CHUNKING",
+        badgeClass: "bg-amber-500/20 text-amber-300 border-amber-500/30",
+        title: "Incremental PDF Folder Sync, Deletion Compaction & Text Chunking",
+        subtitle: "Keeps SQLite tables and embeddings.npy strictly synchronized whenever resume PDFs are added or removed.",
+        functions: ["sync_and_index_folder()", "init_db()", "load_existing_matrix()", "PdfReader()"],
+        inputs: [
+          "User-provided folder path containing *.pdf resumes",
+          "Existing filenames from SELECT DISTINCT filename FROM chunks"
+        ],
+        process: [
+          "Computes removed_pdfs = indexed_pdfs - current_pdfs and deletes their chunks, graph_nodes, and graph_edges",
+          "Slices remaining rows out of embeddings.npy and re-compacts row_idx (0..N-1) across all 3 SQLite tables",
+          "Extracts text from new_pdfs via pypdf.PdfReader and splits into 1000-char chunks with 150-char overlap"
+        ],
+        outputs: [
+          "Ordered list of pending_chunks = [(filename, text), ...]",
+          "Compacted row_idx alignment between chunks.db and embeddings.npy"
+        ]
+      },
+      stage2: {
+        badge: "STAGE 2 — BATCHED VECTOR EMBEDDING",
+        badgeClass: "bg-sky-500/20 text-sky-300 border-sky-500/30",
+        title: "Batched Ollama Embeddings & Memory-Mapped NumPy Storage",
+        subtitle: "Minimizes HTTP/IPC overhead and keeps nomic-embed-text warm in memory across batches.",
+        functions: ["embed_texts_in_batches()", "normalize_rows_in_place()", "load_search_index()"],
+        inputs: [
+          "pending_chunks text strings (or single query string at search time)",
+          "EMBED_MODEL = 'nomic-embed-text', EMBED_BATCH_SIZE = 24"
+        ],
+        process: [
+          "Calls ollama.embed(model='nomic-embed-text', input=batch, keep_alive='10m') in slices of 24 chunks",
+          "Converts embeddings to float32 and divides each row by its L2 norm (norm = 1.0) so dot product equals cosine similarity",
+          "Stacks new_block onto existing matrix and persists to embeddings.npy"
+        ],
+        outputs: [
+          "embeddings.npy (2D float32 matrix) loaded via np.load(..., mmap_mode='r')",
+          "SQLite rows inserted into chunks(row_idx, filename, text)"
+        ]
+      },
+      stage3: {
+        badge: "STAGE 3 — CHUNK-LEVEL KNOWLEDGE GRAPH EXTRACTION",
+        badgeClass: "bg-purple-500/20 text-purple-300 border-purple-500/30",
+        title: "Structured Entity & Relationship Extraction into SQLite Graph Tables",
+        subtitle: "Materializes candidate-skill, role, employer, and education triples per chunk for relational reasoning.",
+        functions: ["extract_graph_from_chunk()", "store_chunk_graph()", "upsert_node()"],
+        inputs: [
+          "Each newly indexed chunk (row_idx, filename, text[:2500])",
+          "CHAT_MODEL = 'llama3.2' with format='json' and keep_alive='10m'"
+        ],
+        process: [
+          "Extracts typed nodes: CANDIDATE, SKILL, ROLE, COMPANY, EDUCATION, DOMAIN",
+          "Extracts directed relations: HAS_SKILL, HELD_ROLE, WORKED_AT, STUDIED_AT, EXPERIENCED_IN",
+          "Normalizes entity names (norm_name = lowercased single-spaced) and inserts deduplicated nodes & foreign-key edges"
+        ],
+        outputs: [
+          "Rows in SQLite graph_nodes and graph_edges linked to filename and chunk_row_idx"
+        ]
+      },
+      stage4: {
+        badge: "STAGE 4 — HYBRID VECTOR + GRAPH RETRIEVAL",
+        badgeClass: "bg-cyan-500/20 text-cyan-300 border-cyan-500/30",
+        title: "Cosine Seed Search + SQLite Graph Neighborhood Expansion",
+        subtitle: "Combines semantic similarity with relational graph traversal to pull cross-chunk evidence.",
+        functions: ["retrieve_graph_rag_context()", "expand_graph_neighborhood()", "extract_query_terms()", "fetch_chunk_texts_by_indices()"],
+        inputs: [
+          "User question string, SQLite index_pointers, and mmap_matrix"
+        ],
+        process: [
+          "Computes scores = mmap_matrix @ query_vec and selects top_chunks=10 and top_candidates=4 seed_files",
+          "Queries graph_nodes by non-stopword query terms (norm_name LIKE ?) and seed_filenames",
+          "Traverses up to max_edges=35 triples via SQLite JOIN across graph_edges and graph_nodes, gathering linked chunk_row_idx values"
+        ],
+        outputs: [
+          "Formatted Knowledge Graph Relationships ([file] (TYPE: name) -[REL]-> (TYPE: name))",
+          "Supporting Resume Excerpts fetched from SQLite chunks"
+        ]
+      },
+      stage5: {
+        badge: "STAGE 5 — SESSION MEMORY & JSON SHORTLIST EXPORT",
+        badgeClass: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
+        title: "Persistent Multi-Turn SQLite Chat Memory & Structured Shortlist Export",
+        subtitle: "Maintains resumable recruiter sessions in SQLite and exports grounded candidate JSON on /export.",
+        functions: ["run_graph_rag_turn()", "save_chat_message()", "load_recent_chat_memory()", "list_recent_sessions()", "export_shortlist_from_graph_context()"],
+        inputs: [
+          "Retrieved graph + chunk context, user question, and active session_id",
+          "Interactive /export CLI command"
+        ],
+        process: [
+          "Persists every user turn and assistant reply to SQLite chat_memory and reloads the last 10 messages for context",
+          "Generates grounded answers via ollama.chat(model='llama3.2') with strict anti-hallucination SYSTEM_PROMPT",
+          "On /export, prompts llama3.2 (format='json') to output structured candidate objects from graph evidence and chat history"
+        ],
+        outputs: [
+          "Terminal response with retrieved graph edge count",
+          "Appended shortlist entry in outputs/001_extract_graph_from_chunks_rag/shortlisted_results.json"
+        ]
+      }
+    };
+
+    function selectStage(stageKey) {
+      const data = STAGE_DATA[stageKey] || STAGE_DATA.all;
+
+      // Update detail card
+      const badge = document.getElementById("detailBadge");
+      badge.textContent = data.badge;
+      badge.className = `inline-block px-2.5 py-0.5 rounded-md text-xs font-semibold border mb-2 ${data.badgeClass}`;
+
+      document.getElementById("detailTitle").textContent = data.title;
+      document.getElementById("detailSubtitle").textContent = data.subtitle;
+
+      document.getElementById("detailFunctions").innerHTML = data.functions
+        .map(fn => `<code class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs text-sky-300">${fn}</code>`)
+        .join("");
+
+      document.getElementById("detailInputs").innerHTML = data.inputs
+        .map(item => `<li>${item}</li>`)
+        .join("");
+
+      document.getElementById("detailProcess").innerHTML = data.process
+        .map(item => `<li>${item}</li>`)
+        .join("");
+
+      document.getElementById("detailOutputs").innerHTML = data.outputs
+        .map(item => `<li>${item}</li>`)
+        .join("");
+
+      // Update pill styles
+      document.querySelectorAll(".stage-pill").forEach(btn => {
+        const isSelected = btn.getAttribute("data-stage") === stageKey;
+        if (isSelected) {
+          btn.className = "stage-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-sky-500/20 text-sky-300 border border-sky-500/60 shadow-sm transition";
+        } else {
+          btn.className = "stage-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-slate-500 transition";
+        }
+      });
+
+      // Highlight matching SVG nodes & edges
+      document.querySelectorAll(".svg-node").forEach(node => {
+        const stages = (node.getAttribute("data-stages") || "").split(" ");
+        node.classList.remove("active-node", "dimmed");
+        if (stageKey !== "all") {
+          if (stages.includes(stageKey)) {
+            node.classList.add("active-node");
+          } else {
+            node.classList.add("dimmed");
+          }
+        }
+      });
+
+      document.querySelectorAll(".flow-edge").forEach(edge => {
+        const stages = (edge.getAttribute("data-stages") || "").split(" ");
+        edge.classList.remove("active-edge", "dimmed");
+        if (stageKey !== "all") {
+          if (stages.includes(stageKey)) {
+            edge.classList.add("active-edge");
+          } else {
+            edge.classList.add("dimmed");
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>

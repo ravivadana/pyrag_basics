@@ -1,10 +1,14 @@
 import math
 import ollama
 from pypdf import PdfReader
+from pathlib import Path
+import os
 
 EMBED_MODEL = "nomic-embed-text"
 CHAT_MODEL = "llama3.2"
-PDF_PATH = r"C:/Users/xintheone/Downloads/NAG.pdf"  # Replace with your PDF file path
+SCRIPT_DIR = Path(__file__).resolve().parent
+PARENT_DIR = SCRIPT_DIR.parent
+PDF_PATH = PARENT_DIR / "files" / "NAG.pdf" # Replace with your PDF file path
 
 # In-memory vector store: [(chunk_text, embedding_vector), ...]
 VECTOR_STORE = []

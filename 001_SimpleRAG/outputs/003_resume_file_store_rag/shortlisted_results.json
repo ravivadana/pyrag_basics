@@ -1,0 +1,32 @@
+[
+  {
+    "timestamp": "2026-12-11T18:19:21",
+    "required_skills": "profile with professional gaps?",
+    "shortlisted_candidates": [
+      "Ravi_Kumar_Vadana_18Yrs_AI_Modernized-v3.pdf",
+      "Satish Kumar Nori_QA Automation_Playwright_CoPilot_15 Years_Vijayawada.pdf",
+      "shalini.pdf",
+      "NAG.pdf"
+    ]
+  },
+  {
+    "timestamp": "2026-12-11T18:20:45",
+    "required_skills": "how many years of gap for each profile?",
+    "shortlisted_candidates": "Ravi_Kumar_Vadana_18Yrs_AI_Modernized-v3.pdf"
+  },
+  {
+    "timestamp": "2026-12-11T18:23:53",
+    "required_skills": "who is only gradute only?",
+    "shortlisted_candidates": "Satish Kumar Nori_QA Automation_Playwright_CoPilot_15 Years_Vijayawada.pdf"
+  },
+  {
+    "timestamp": "2026-12-11T18:25:12",
+    "required_skills": "who are post graduates?",
+    "shortlisted_candidates": "shalini.pdf"
+  },
+  {
+    "timestamp": "2026-12-11T18:27:45",
+    "required_skills": "who studied in tire 1 institute of india?",
+    "shortlisted_candidates": "NAG.pdf"
+  }
+]
