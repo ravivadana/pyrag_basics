@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Animated Self-RAG Data Flow — 004_self_rag_resumes.py</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #070b14;
+      color: #e2e8f0;
+    }
+    code, pre, .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Animated flowing dashed lines */
+    @keyframes dashFlow {
+      to {
+        stroke-dashoffset: -28;
+      }
+    }
+    @keyframes pulseGlow {
+      0%, 100% {
+        filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.35));
+      }
+      50% {
+        filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.75));
+      }
+    }
+    .animated-stream {
+      stroke-dasharray: 8 6;
+      animation: dashFlow 1.1s linear infinite;
+    }
+    .animated-stream-slow {
+      stroke-dasharray: 6 6;
+      animation: dashFlow 1.8s linear infinite;
+    }
+    .paused-anim .animated-stream,
+    .paused-anim .animated-stream-slow {
+      animation-play-state: paused;
+    }
+
+    .svg-node {
+      cursor: pointer;
+      transition: opacity 0.25s ease, transform 0.2s ease;
+    }
+    .svg-node:hover rect.node-card {
+      filter: brightness(1.16) drop-shadow(0 0 12px rgba(56, 189, 248, 0.45));
+    }
+    .svg-node.active-node rect.node-card {
+      stroke-width: 2.6px;
+      animation: pulseGlow 2.2s ease-in-out infinite;
+    }
+    .svg-node.dimmed {
+      opacity: 0.28;
+    }
+    .flow-path {
+      transition: opacity 0.25s ease, stroke-width 0.25s ease;
+    }
+    .flow-path.dimmed {
+      opacity: 0.16;
+    }
+    .flow-path.active-edge {
+      stroke-width: 2.8px;
+      opacity: 1;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+    <!-- Header -->
+    <header class="rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/50 border border-slate-800 p-5 sm:p-7 shadow-2xl">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-medium mb-3">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+            Self-Reflective RAG Architecture (ISREL + ISSUP + ISUSE)
+          </div>
+          <h1 class="text-xl sm:text-2xl lg:text-3xl font-bold text-white tracking-tight">
+            Animated Data Flow: <code class="text-cyan-400 text-lg sm:text-2xl">004_self_rag_resumes.py</code>
+          </h1>
+          <p class="text-slate-400 text-sm sm:text-base mt-1.5 max-w-3xl">
+            Interactive visualization of incremental PDF indexing, batched Ollama embeddings, adaptive retrieval routing, per-chunk relevance grading, and self-critique revision loops.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-xs shrink-0">
+          <div class="rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2">
+            <span class="text-slate-500 block">Embeddings</span>
+            <code class="text-sky-300 font-semibold">nomic-embed-text (b=24)</code>
+          </div>
+          <div class="rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2">
+            <span class="text-slate-500 block">Generator &amp; Critic</span>
+            <code class="text-purple-300 font-semibold">llama3.2 (keep_alive 10m)</code>
+          </div>
+          <div class="rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2">
+            <span class="text-slate-500 block">Reflection Gates</span>
+            <code class="text-amber-300 font-semibold">Route &#8594; Grade &#8594; Critique</code>
+          </div>
+          <div class="rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2">
+            <span class="text-slate-500 block">State &amp; Export</span>
+            <code class="text-emerald-300 font-semibold">SQLite + mmap + JSON</code>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Controls & Stage Filter Bar -->
+    <section class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 sm:p-5 flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          Interactive Pipeline Filter &amp; Animation Controls
+        </span>
+        <div class="flex items-center gap-2">
+          <button id="toggleAnimBtn" onclick="toggleAnimation()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 transition">
+            Pause Flow Animation
+          </button>
+          <button onclick="selectStage('all')" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+            Reset View
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-2" id="stageButtons">
+        <button data-stage="all" onclick="selectStage('all')" class="stage-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/50 transition">
+          All Stages
+        </button>
+        <button data-stage="index" onclick="selectStage('index')" class="stage-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-amber-500/50 transition">
+          1. Sync &amp; Batched Indexing
+        </button>
+        <button data-stage="route" onclick="selectStage('route')" class="stage-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-sky-500/50 transition">
+          2. Retrieval Router &amp; Vector Search
+        </button>
+        <button data-stage="grade" onclick="selectStage('grade')" class="stage-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-purple-500/50 transition">
+          3. Chunk Relevance Grading (ISREL)
+        </button>
+        <button data-stage="critique" onclick="selectStage('critique')" class="stage-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-rose-500/50 transition">
+          4. Draft &amp; Support/Utility Critique
+        </button>
+        <button data-stage="memory" onclick="selectStage('memory')" class="stage-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-emerald-500/50 transition">
+          5. SQLite Memory &amp; /export
+        </button>
+      </div>
+    </section>
+
+    <!-- Main Animated SVG Architecture Diagram -->
+    <section id="diagramWrapper" class="rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:p-6 shadow-2xl">
+      <div class="w-full overflow-x-auto rounded-xl bg-slate-950 border border-slate-800/90 p-2">
+        <svg id="selfRagSvg" viewBox="0 0 1300 790" class="w-full min-w-[1020px] h-auto select-none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="mAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+            </marker>
+            <marker id="mCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+            </marker>
+            <marker id="mPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc" />
+            </marker>
+            <marker id="mRose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#fb7185" />
+            </marker>
+            <marker id="mEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+            </marker>
+          </defs>
+
+          <!-- LANE 1: OFFLINE INDEXING -->
+          <rect x="16" y="14" width="1268" height="225" rx="14" fill="#0f172a" stroke="#1e293b" stroke-width="1.5" />
+          <text x="34" y="38" fill="#fbbf24" font-size="12" font-weight="700" letter-spacing="0.8">
+            PHASE 1 — INCREMENTAL PDF SYNC &amp; BATCHED VECTOR INDEXING
+          </text>
+
+          <!-- LANE 2: PERSISTENT STORAGE -->
+          <rect x="16" y="254" width="1268" height="154" rx="14" fill="#0f172a" stroke="#334155" stroke-dasharray="6,4" stroke-width="1.5" />
+          <text x="34" y="277" fill="#94a3b8" font-size="12" font-weight="700" letter-spacing="0.8">
+            PERSISTENT ARTIFACTS — outputs/004_self_rag_resumes/ (SQLite chunks.db + NumPy embeddings.npy + JSON)
+          </text>
+
+          <!-- LANE 3: SELF-RAG REFLECTION LOOP -->
+          <rect x="16" y="424" width="1268" height="350" rx="14" fill="#0f172a" stroke="#1e293b" stroke-width="1.5" />
+          <text x="34" y="448" fill="#38bdf8" font-size="12" font-weight="700" letter-spacing="0.8">
+            PHASE 2 — SELF-RAG ADAPTIVE RETRIEVAL, RELEVANCE GRADING (ISREL) &amp; CRITIQUE LOOP (ISSUP / ISUSE)
+          </text>
+
+          <!-- ==================== PHASE 1 NODES ==================== -->
+          <g class="svg-node" data-stages="index" onclick="selectStage('index')">
+            <rect class="node-card" x="34" y="54" width="350" height="166" rx="12" fill="#1e293b" stroke="#f59e0b" stroke-width="1.6" />
+            <text x="209" y="79" text-anchor="middle" fill="#fcd34d" font-size="13.5" font-weight="700">1A. Incremental Folder Sync &amp; Chunking</text>
+            <text x="209" y="98" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">sync_and_index_folder()</text>
+            <line x1="50" y1="109" x2="368" y2="109" stroke="#334155" />
+            <text x="50" y="130" fill="#cbd5e1" font-size="11.5">&#8226; Diffs *.pdf files against SQLite chunks</text>
+            <text x="50" y="150" fill="#cbd5e1" font-size="11.5">&#8226; Purges deleted PDFs &amp; compacts row_idx</text>
+            <text x="50" y="170" fill="#cbd5e1" font-size="11.5">&#8226; Extracts text via PdfReader (1000 / 150 overlap)</text>
+            <text x="50" y="192" fill="#fbbf24" font-size="11" font-family="JetBrains Mono">Outputs: pending_chunks[(filename, text)]</text>
+          </g>
+
+          <g class="svg-node" data-stages="index" onclick="selectStage('index')">
+            <rect class="node-card" x="455" y="54" width="380" height="166" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6" />
+            <text x="645" y="79" text-anchor="middle" fill="#7dd3fc" font-size="13.5" font-weight="700">1B. Batched Embedding &amp; L2 Normalization</text>
+            <text x="645" y="98" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">embed_texts_in_batches(batch_size=24)</text>
+            <line x1="471" y1="109" x2="819" y2="109" stroke="#334155" />
+            <text x="471" y="130" fill="#e2e8f0" font-size="11.5" font-weight="600">Ollama Model: nomic-embed-text</text>
+            <text x="471" y="150" fill="#cbd5e1" font-size="11.5">&#8226; Keeps model warm (OLLAMA_KEEP_ALIVE="10m")</text>
+            <text x="471" y="170" fill="#cbd5e1" font-size="11.5">&#8226; Normalizes float32 vectors in-place (norm=1.0)</text>
+            <text x="471" y="192" fill="#38bdf8" font-size="11" font-family="JetBrains Mono">Saves aligned chunks.db + embeddings.npy</text>
+          </g>
+
+          <g class="svg-node" data-stages="index route" onclick="selectStage('index')">
+            <rect class="node-card" x="905" y="54" width="358" height="166" rx="12" fill="#1e293b" stroke="#818cf8" stroke-width="1.6" />
+            <text x="1084" y="79" text-anchor="middle" fill="#c7d2fe" font-size="13.5" font-weight="700">1C. Zero-Copy Index Loader</text>
+            <text x="1084" y="98" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">load_search_index()</text>
+            <line x1="921" y1="109" x2="1247" y2="109" stroke="#334155" />
+            <text x="921" y="130" fill="#cbd5e1" font-size="11.5">&#8226; Loads (row_idx, filename) pointers from SQLite</text>
+            <text x="921" y="150" fill="#cbd5e1" font-size="11.5">&#8226; Memory-maps embeddings.npy (mmap_mode="r")</text>
+            <text x="921" y="170" fill="#cbd5e1" font-size="11.5">&#8226; Verifies 1:1 row parity before session start</text>
+            <text x="921" y="192" fill="#a5b4fc" font-size="11" font-family="JetBrains Mono">Ready for sub-millisecond dot products</text>
+          </g>
+
+          <!-- ==================== PERSISTENT STORES ==================== -->
+          <g class="svg-node" data-stages="index route grade" onclick="selectStage('index')">
+            <rect class="node-card" x="34" y="290" width="290" height="104" rx="10" fill="#1e1b4b" stroke="#818cf8" stroke-width="1.5" />
+            <text x="179" y="313" text-anchor="middle" fill="#c7d2fe" font-size="12.5" font-weight="700">SQLite: chunks</text>
+            <text x="179" y="332" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="JetBrains Mono">row_idx (PK) | filename | text</text>
+            <text x="179" y="354" text-anchor="middle" fill="#cbd5e1" font-size="11">Stores raw resume text segments</text>
+            <text x="179" y="374" text-anchor="middle" fill="#818cf8" font-size="10.5">Indexed on filename</text>
+          </g>
+
+          <g class="svg-node" data-stages="index route" onclick="selectStage('route')">
+            <rect class="node-card" x="352" y="290" width="290" height="104" rx="10" fill="#172554" stroke="#38bdf8" stroke-width="1.5" />
+            <text x="497" y="313" text-anchor="middle" fill="#bae6fd" font-size="12.5" font-weight="700">NumPy: embeddings.npy</text>
+            <text x="497" y="332" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="JetBrains Mono">float32 (N_chunks x D_embed)</text>
+            <text x="497" y="354" text-anchor="middle" fill="#cbd5e1" font-size="11">Unit-normalized dense vectors</text>
+            <text x="497" y="374" text-anchor="middle" fill="#38bdf8" font-size="10.5">Accessed via mmap_mode="r"</text>
+          </g>
+
+          <g class="svg-node" data-stages="critique memory" onclick="selectStage('memory')">
+            <rect class="node-card" x="670" y="290" width="295" height="104" rx="10" fill="#064e3b" stroke="#34d399" stroke-width="1.5" />
+            <text x="817" y="313" text-anchor="middle" fill="#a7f3d0" font-size="12.5" font-weight="700">SQLite: chat_memory</text>
+            <text x="817" y="332" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="JetBrains Mono">id | session_id | role | content | ts</text>
+            <text x="817" y="354" text-anchor="middle" fill="#cbd5e1" font-size="11">Persists multi-turn conversation state</text>
+            <text x="817" y="374" text-anchor="middle" fill="#34d399" font-size="10.5">Resumable across CLI runs</text>
+          </g>
+
+          <g class="svg-node" data-stages="memory" onclick="selectStage('memory')">
+            <rect class="node-card" x="992" y="290" width="271" height="104" rx="10" fill="#064e3b" stroke="#10b981" stroke-width="1.5" />
+            <text x="1127" y="313" text-anchor="middle" fill="#6ee7b7" font-size="12.5" font-weight="700">shortlisted_results.json</text>
+            <text x="1127" y="332" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="JetBrains Mono">Triggered via /export command</text>
+            <text x="1127" y="354" text-anchor="middle" fill="#cbd5e1" font-size="11">Structured candidate JSON array</text>
+            <text x="1127" y="374" text-anchor="middle" fill="#10b981" font-size="10.5">Grounded in verified excerpts</text>
+          </g>
+
+          <!-- ==================== PHASE 2: SELF-RAG NODES ==================== -->
+          <!-- Step 2A: Adaptive Retrieval Router -->
+          <g class="svg-node" data-stages="route" onclick="selectStage('route')">
+            <rect class="node-card" x="34" y="466" width="275" height="232" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.7" />
+            <text x="171" y="491" text-anchor="middle" fill="#7dd3fc" font-size="13" font-weight="700">2A. Adaptive Retrieval Router</text>
+            <text x="171" y="510" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="JetBrains Mono">decide_retrieval_and_query()</text>
+            <line x1="48" y1="521" x2="295" y2="521" stroke="#334155" />
+            <text x="48" y="542" fill="#e2e8f0" font-size="11.5" font-weight="600">Reflection Gate 1: [Retrieve?]</text>
+            <text x="48" y="562" fill="#cbd5e1" font-size="11">&#8226; Evaluates query + active_context</text>
+            <text x="48" y="581" fill="#cbd5e1" font-size="11">&#8226; Rewrites concise search_query</text>
+            <text x="48" y="601" fill="#38bdf8" font-size="11" font-family="JetBrains Mono">If retrieve=True &#8594; Top-8 Search</text>
+            <text x="48" y="621" fill="#94a3b8" font-size="10.5">scores = mmap_matrix @ query_vec</text>
+            <text x="48" y="644" fill="#34d399" font-size="11" font-family="JetBrains Mono">If retrieve=False &#8594; Reuse Context</text>
+            <text x="48" y="663" fill="#94a3b8" font-size="10.5">(Skips redundant search on follow-ups)</text>
+          </g>
+
+          <!-- Step 2B: Relevance Grader (ISREL) -->
+          <g class="svg-node" data-stages="grade" onclick="selectStage('grade')">
+            <rect class="node-card" x="342" y="466" width="285" height="232" rx="12" fill="#1e293b" stroke="#c084fc" stroke-width="1.7" />
+            <text x="484" y="491" text-anchor="middle" fill="#e9d5ff" font-size="13" font-weight="700">2B. Relevance Grader (ISREL)</text>
+            <text x="484" y="510" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="JetBrains Mono">grade_chunks_relevance()</text>
+            <line x1="356" y1="521" x2="613" y2="521" stroke="#334155" />
+            <text x="356" y="542" fill="#e2e8f0" font-size="11.5" font-weight="600">Reflection Gate 2: [ISREL]</text>
+            <text x="356" y="562" fill="#cbd5e1" font-size="11">&#8226; Inspects each of top-8 chunks</text>
+            <text x="356" y="581" fill="#cbd5e1" font-size="11">&#8226; llama3.2 JSON verdict per chunk:</text>
+            <text x="366" y="599" fill="#d8b4fe" font-size="10.5" font-family="JetBrains Mono">{"relevant": true/false}</text>
+            <text x="356" y="621" fill="#cbd5e1" font-size="11">&#8226; Discards off-topic/noisy excerpts</text>
+            <text x="356" y="641" fill="#cbd5e1" font-size="11">&#8226; Groups verified excerpts by file</text>
+            <text x="356" y="664" fill="#c084fc" font-size="10.5">Updates active_context cleanly</text>
+          </g>
+
+          <!-- Step 2C: Draft + Support & Utility Critique Loop -->
+          <g class="svg-node" data-stages="critique" onclick="selectStage('critique')">
+            <rect class="node-card" x="660" y="466" width="320" height="232" rx="12" fill="#1e293b" stroke="#fb7185" stroke-width="1.7" />
+            <text x="820" y="491" text-anchor="middle" fill="#fda4af" font-size="13" font-weight="700">2C. Draft &amp; Critique Loop</text>
+            <text x="820" y="510" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="JetBrains Mono">critique_answer() [ISSUP &amp; ISUSE]</text>
+            <line x1="674" y1="521" x2="966" y2="521" stroke="#334155" />
+            <text x="674" y="542" fill="#e2e8f0" font-size="11.5" font-weight="600">Reflection Gate 3: Grounding &amp; Utility</text>
+            <text x="674" y="562" fill="#cbd5e1" font-size="11">&#8226; Drafts reply from verified excerpts</text>
+            <text x="674" y="582" fill="#fda4af" font-size="10.5" font-family="JetBrains Mono">support: SUPPORTED | PARTIAL | UNSUPPORTED</text>
+            <text x="674" y="600" fill="#fda4af" font-size="10.5" font-family="JetBrains Mono">utility: USEFUL | NOT_USEFUL</text>
+            <text x="674" y="622" fill="#cbd5e1" font-size="11">&#8226; Auto-revises once if unsupported or</text>
+            <text x="684" y="638" fill="#94a3b8" font-size="10.5">not useful using critic feedback</text>
+            <text x="674" y="664" fill="#34d399" font-size="10.5">Passes verified reply to chat_memory</text>
+          </g>
+
+          <!-- Step 2D: Memory Commit & /export -->
+          <g class="svg-node" data-stages="memory" onclick="selectStage('memory')">
+            <rect class="node-card" x="1012" y="466" width="251" height="232" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="1.7" />
+            <text x="1137" y="491" text-anchor="middle" fill="#6ee7b7" font-size="13" font-weight="700">2D. Memory &amp; /export</text>
+            <text x="1137" y="510" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="JetBrains Mono">save_chat_message() / /export</text>
+            <line x1="1026" y1="521" x2="1249" y2="521" stroke="#334155" />
+            <text x="1026" y="542" fill="#cbd5e1" font-size="11">&#8226; Saves assistant reply in SQLite</text>
+            <text x="1026" y="562" fill="#cbd5e1" font-size="11">&#8226; Displays telemetry tags:</text>
+            <text x="1034" y="580" fill="#6ee7b7" font-size="10" font-family="JetBrains Mono">[retrieve, relevant_chunks,</text>
+            <text x="1034" y="595" fill="#6ee7b7" font-size="10" font-family="JetBrains Mono"> support, utility]</text>
+            <text x="1026" y="618" fill="#cbd5e1" font-size="11">&#8226; On /export: generates JSON</text>
+            <text x="1036" y="634" fill="#94a3b8" font-size="10.5">shortlist from verified context</text>
+            <text x="1026" y="664" fill="#34d399" font-size="10.5">&#8594; shortlisted_results.json</text>
+          </g>
+
+          <!-- Self-Revision Loopback Curve inside 2C -->
+          <path class="flow-path animated-stream" data-stages="critique" d="M 885 698 C 885 745, 755 745, 755 698" fill="none" stroke="#fb7185" stroke-width="2.2" marker-end="url(#mRose)" />
+          <text x="820" y="756" text-anchor="middle" fill="#fda4af" font-size="10.5" font-family="JetBrains Mono">
+            Self-Critique Revision Loop (MAX_SELF_RAG_RETRIES = 1)
+          </text>
+
+          <!-- Skip-Retrieval Fast Path Curve (2A -> 2C) -->
+          <path class="flow-path animated-stream-slow" data-stages="route critique" d="M 235 698 C 235 762, 715 762, 715 698" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#mEmerald)" />
+          <text x="475" y="756" text-anchor="middle" fill="#6ee7b7" font-size="10.5" font-family="JetBrains Mono">
+            retrieve=False (Follow-up reuses verified active_context)
+          </text>
+
+          <!-- ==================== ANIMATED FLOW CONNECTORS ==================== -->
+          <!-- Phase 1 Horizontal -->
+          <line class="flow-path animated-stream" data-stages="index" x1="384" y1="137" x2="449" y2="137" stroke="#fbbf24" stroke-width="2.2" marker-end="url(#mAmber)" />
+          <line class="flow-path animated-stream" data-stages="index" x1="835" y1="137" x2="899" y2="137" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#mCyan)" />
+
+          <!-- Phase 1 -> Storage Writes -->
+          <line class="flow-path animated-stream" data-stages="index" x1="179" y1="220" x2="179" y2="284" stroke="#fbbf24" stroke-width="2.2" marker-end="url(#mAmber)" />
+          <line class="flow-path animated-stream" data-stages="index" x1="520" y1="220" x2="520" y2="284" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#mCyan)" />
+
+          <!-- Storage -> Phase 2 Reads -->
+          <path class="flow-path animated-stream" data-stages="route" d="M 460 394 L 460 412 L 171 412 L 171 460" fill="none" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#mCyan)" />
+          <path class="flow-path animated-stream" data-stages="route grade" d="M 179 394 L 179 418 L 430 418 L 430 460" fill="none" stroke="#818cf8" stroke-width="2" marker-end="url(#mPurple)" />
+
+          <!-- Phase 2 Horizontal -->
+          <line class="flow-path animated-stream" data-stages="route grade" x1="309" y1="582" x2="336" y2="582" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#mCyan)" />
+          <line class="flow-path animated-stream" data-stages="grade critique" x1="627" y1="582" x2="654" y2="582" stroke="#c084fc" stroke-width="2.2" marker-end="url(#mPurple)" />
+          <line class="flow-path animated-stream" data-stages="critique memory" x1="980" y1="582" x2="1006" y2="582" stroke="#34d399" stroke-width="2.2" marker-end="url(#mEmerald)" />
+
+          <!-- Phase 2 <-> Memory & Export Writes -->
+          <path class="flow-path animated-stream" data-stages="critique memory" d="M 820 466 L 820 400" fill="none" stroke="#34d399" stroke-width="2.2" marker-end="url(#mEmerald)" />
+          <line class="flow-path animated-stream" data-stages="memory" x1="1137" y1="466" x2="1137" y2="400" stroke="#10b981" stroke-width="2.2" marker-end="url(#mEmerald)" />
+        </svg>
+      </div>
+    </section>
+
+    <!-- Dynamic Stage Inspector Panel -->
+    <section class="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 sm:p-6 shadow-xl">
+      <div class="flex flex-col md:flex-row md:items-start justify-between gap-4 border-b border-slate-800 pb-4 mb-4">
+        <div>
+          <span id="stageBadge" class="inline-block px-2.5 py-0.5 rounded-md text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 mb-2">
+            ALL SELF-RAG STAGES
+          </span>
+          <h2 id="stageTitle" class="text-lg sm:text-xl font-bold text-white">
+            Three-Gate Self-Reflective Resume Screening Pipeline
+          </h2>
+          <p id="stageDesc" class="text-sm text-slate-400 mt-1">
+            Click any stage pill or SVG block to inspect the exact functions, reflection prompts, and fallback safeguards.
+          </p>
+        </div>
+        <div id="stageFuncs" class="flex flex-wrap gap-1.5 shrink-0">
+          <code class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs text-sky-300">decide_retrieval_and_query()</code>
+          <code class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs text-purple-300">grade_chunks_relevance()</code>
+          <code class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs text-rose-300">critique_answer()</code>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+        <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-4">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Inputs &amp; Context</h3>
+          <ul id="stageInputs" class="space-y-1.5 text-slate-300 text-xs sm:text-sm list-disc list-inside">
+            <li>Folder of candidate <code class="text-amber-300">*.pdf</code> resumes</li>
+            <li>Recruiter query &amp; existing <code class="text-sky-300">active_context</code></li>
+            <li>SQLite <code class="text-emerald-300">chat_memory</code> history (last 10 turns)</li>
+          </ul>
+        </div>
+        <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-4">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Self-Reflection Logic</h3>
+          <ul id="stageLogic" class="space-y-1.5 text-slate-300 text-xs sm:text-sm list-disc list-inside">
+            <li>Gate 1 decides if vector search is needed &amp; refines query</li>
+            <li>Gate 2 (<code class="text-purple-300">ISREL</code>) filters out irrelevant top-8 chunks</li>
+            <li>Gate 3 (<code class="text-rose-300">ISSUP/ISUSE</code>) revises ungrounded drafts once</li>
+          </ul>
+        </div>
+        <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-4">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Outputs &amp; Telemetry</h3>
+          <ul id="stageOutputs" class="space-y-1.5 text-slate-300 text-xs sm:text-sm list-disc list-inside">
+            <li>Verified answer with <code class="text-cyan-300">[retrieve, relevant_chunks, support, utility]</code></li>
+            <li>Persisted turns in <code class="text-emerald-300">chunks.db</code></li>
+            <li>Grounded shortlist in <code class="text-emerald-300">shortlisted_results.json</code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const STAGES = {
+      all: {
+        badge: "ALL SELF-RAG STAGES",
+        badgeClass: "bg-cyan-500/20 text-cyan-300 border-cyan-500/30",
+        title: "Three-Gate Self-Reflective Resume Screening Pipeline",
+        desc: "Click any stage pill or SVG block to inspect the exact functions, reflection prompts, and fallback safeguards.",
+        funcs: ["decide_retrieval_and_query()", "grade_chunks_relevance()", "critique_answer()", "run_self_rag_turn()"],
+        inputs: [
+          "Folder of candidate *.pdf resumes",
+          "Recruiter query & existing active_context",
+          "SQLite chat_memory history (last 10 turns)"
+        ],
+        logic: [
+          "Gate 1 decides if vector search is needed & refines query",
+          "Gate 2 (ISREL) filters out irrelevant top-8 chunks",
+          "Gate 3 (ISSUP/ISUSE) revises ungrounded drafts once"
+        ],
+        outputs: [
+          "Verified answer with [retrieve, relevant_chunks, support, utility]",
+          "Persisted turns in chunks.db",
+          "Grounded shortlist in shortlisted_results.json"
+        ]
+      },
+      index: {
+        badge: "STAGE 1 — SYNC & BATCHED INDEXING",
+        badgeClass: "bg-amber-500/20 text-amber-300 border-amber-500/30",
+        title: "Incremental PDF Synchronization & Batched L2-Normalized Embeddings",
+        desc: "Keeps SQLite chunks.db and memory-mapped embeddings.npy aligned across additions and deletions.",
+        funcs: ["sync_and_index_folder()", "embed_texts_in_batches()", "load_search_index()"],
+        inputs: [
+          "Resume directory (*.pdf) compared against SELECT DISTINCT filename FROM chunks",
+          "Chunk size = 1000 chars, overlap = 150 chars"
+        ],
+        logic: [
+          "Deletes removed PDFs from chunks, slices out their rows from embeddings.npy, and compacts row_idx 0..N-1",
+          "Embeds new chunks in batches of EMBED_BATCH_SIZE = 24 via nomic-embed-text (keep_alive='10m')",
+          "Normalizes float32 vectors in-place so dot product equals cosine similarity"
+        ],
+        outputs: [
+          "outputs/004_self_rag_resumes/chunks.db (chunks table)",
+          "outputs/004_self_rag_resumes/embeddings.npy (memory-mapped float32)"
+        ]
+      },
+      route: {
+        badge: "STAGE 2 — RETRIEVAL ROUTER & VECTOR SEARCH",
+        badgeClass: "bg-sky-500/20 text-sky-300 border-sky-500/30",
+        title: "Adaptive Retrieval Decision & Query Refinement",
+        desc: "Avoids unnecessary retrieval on pure follow-up questions and sharpens search queries before dot-product lookup.",
+        funcs: ["decide_retrieval_and_query()", "vector_search_candidates()", "fetch_chunk_texts_by_indices()"],
+        inputs: [
+          "Recruiter question + boolean has_active_context"
+        ],
+        logic: [
+          "llama3.2 outputs JSON {'retrieve': bool, 'search_query': str}",
+          "If retrieve=False and active_context exists, skips vector search and reuses verified excerpts",
+          "If retrieve=True, runs mmap_matrix @ query_vec and fetches top_k=8 candidate chunks from SQLite"
+        ],
+        outputs: [
+          "Top-8 candidate tuples: (row_idx, filename, cosine_score, chunk_text)"
+        ]
+      },
+      grade: {
+        badge: "STAGE 3 — CHUNK RELEVANCE GRADING (ISREL)",
+        badgeClass: "bg-purple-500/20 text-purple-300 border-purple-500/30",
+        title: "Per-Chunk Relevance Filtering Before Generation",
+        desc: "Evaluates each retrieved resume excerpt independently so off-topic chunks do not pollute the prompt.",
+        funcs: ["grade_chunks_relevance()", "format_excerpts_context()"],
+        inputs: [
+          "User query + top-8 vector-retrieved resume chunks"
+        ],
+        logic: [
+          "Prompts llama3.2 (format='json') per chunk for {'relevant': true/false, 'reason': '...'}",
+          "Retains only chunks marked relevant=True (falls back to top-1 hit if all are filtered out)",
+          "Groups verified excerpts under === FILE: <filename> ==="
+        ],
+        outputs: [
+          "Clean active_context containing only relevant resume excerpts"
+        ]
+      },
+      critique: {
+        badge: "STAGE 4 — SUPPORT & UTILITY CRITIQUE LOOP",
+        badgeClass: "bg-rose-500/20 text-rose-300 border-rose-500/30",
+        title: "Post-Generation Grounding (ISSUP) & Utility (ISUSE) Verification",
+        desc: "Audits the draft reply against verified resume evidence and triggers an automatic revision if needed.",
+        funcs: ["critique_answer()", "run_self_rag_turn()"],
+        inputs: [
+          "User query, verified Relevant Resume Excerpts, and initial draft reply"
+        ],
+        logic: [
+          "Critiques support (SUPPORTED | PARTIAL | UNSUPPORTED) and utility (USEFUL | NOT_USEFUL)",
+          "If support != 'SUPPORTED' or utility != 'USEFUL', appends critic feedback and regenerates (up to MAX_SELF_RAG_RETRIES = 1)"
+        ],
+        outputs: [
+          "Grounded final response + quality telemetry tags"
+        ]
+      },
+      memory: {
+        badge: "STAGE 5 — SESSION MEMORY & JSON EXPORT",
+        badgeClass: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
+        title: "Persistent SQLite Chat Memory & Structured Shortlist Export",
+        desc: "Stores multi-turn conversations by session_id and exports verified candidate JSON on /export.",
+        funcs: ["save_chat_message()", "load_recent_chat_memory()", "list_recent_sessions()", "export_shortlist_from_context()"],
+        inputs: [
+          "User turn payload, verified assistant reply, active session_id, and /export command"
+        ],
+        logic: [
+          "Inserts user and assistant messages into SQLite chat_memory and reloads the last 10 turns per session",
+          "On /export, prompts llama3.2 (format='json') to extract structured candidate matches grounded in verified excerpts"
+        ],
+        outputs: [
+          "Resumable sessions in chunks.db (chat_memory)",
+          "Appended shortlist records in shortlisted_results.json"
+        ]
+      }
+    };
+
+    let isPaused = false;
+    function toggleAnimation() {
+      isPaused = !isPaused;
+      const wrapper = document.getElementById("diagramWrapper");
+      const btn = document.getElementById("toggleAnimBtn");
+      if (isPaused) {
+        wrapper.classList.add("paused-anim");
+        btn.textContent = "Resume Flow Animation";
+      } else {
+        wrapper.classList.remove("paused-anim");
+        btn.textContent = "Pause Flow Animation";
+      }
+    }
+
+    function selectStage(stage) {
+      const info = STAGES[stage] || STAGES.all;
+
+      const badge = document.getElementById("stageBadge");
+      badge.textContent = info.badge;
+      badge.className = `inline-block px-2.5 py-0.5 rounded-md text-xs font-semibold border mb-2 ${info.badgeClass}`;
+
+      document.getElementById("stageTitle").textContent = info.title;
+      document.getElementById("stageDesc").textContent = info.desc;
+      document.getElementById("stageFuncs").innerHTML = info.funcs
+        .map(f => `<code class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs text-sky-300">${f}</code>`)
+        .join("");
+      document.getElementById("stageInputs").innerHTML = info.inputs.map(i => `<li>${i}</li>`).join("");
+      document.getElementById("stageLogic").innerHTML = info.logic.map(i => `<li>${i}</li>`).join("");
+      document.getElementById("stageOutputs").innerHTML = info.outputs.map(i => `<li>${i}</li>`).join("");
+
+      document.querySelectorAll(".stage-btn").forEach(btn => {
+        const active = btn.getAttribute("data-stage") === stage;
+        btn.className = active
+          ? "stage-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/60 shadow-sm transition"
+          : "stage-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-slate-500 transition";
+      });
+
+      document.querySelectorAll(".svg-node").forEach(node => {
+        const list = (node.getAttribute("data-stages") || "").split(" ");
+        node.classList.remove("active-node", "dimmed");
+        if (stage !== "all") {
+          if (list.includes(stage)) {
+            node.classList.add("active-node");
+          } else {
+            node.classList.add("dimmed");
+          }
+        }
+      });
+
+      document.querySelectorAll(".flow-path").forEach(edge => {
+        const list = (edge.getAttribute("data-stages") || "").split(" ");
+        edge.classList.remove("active-edge", "dimmed");
+        if (stage !== "all") {
+          if (list.includes(stage)) {
+            edge.classList.add("active-edge");
+          } else {
+            edge.classList.add("dimmed");
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>

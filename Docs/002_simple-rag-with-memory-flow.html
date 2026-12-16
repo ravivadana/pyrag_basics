@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simple RAG with Memory: Complete Implementation &amp; Execution Dataflow</title>
+  <style>
+    :root {
+      --bg-deep: #110029;
+      --bg-mid: #23034a;
+      --node-bg: rgba(34, 5, 74, 0.82);
+      --node-border: rgba(216, 180, 254, 0.44);
+      --accent-pink: #ff4fa3;
+      --accent-cyan: #38bdf8;
+      --accent-amber: #fbbf24;
+      --accent-emerald: #34d399;
+      --accent-violet: #a78bfa;
+      --accent-orange: #fb923c;
+      --text-main: #f8fafc;
+      --text-muted: #d8b4fe;
+      --dash-color: rgba(233, 213, 255, 0.36);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--text-main);
+      background:
+        radial-gradient(circle at 12% 12%, rgba(126, 34, 206, 0.44), transparent 45%),
+        radial-gradient(circle at 88% 18%, rgba(236, 72, 153, 0.24), transparent 45%),
+        radial-gradient(circle at 50% 95%, rgba(76, 29, 149, 0.55), transparent 55%),
+        linear-gradient(135deg, var(--bg-deep) 0%, var(--bg-mid) 52%, #160134 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 22px 16px 28px;
+      overflow-x: hidden;
+    }
+
+    header {
+      text-align: center;
+      max-width: 1180px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-size: clamp(1.55rem, 3vw, 2.3rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--accent-pink);
+      text-shadow: 0 0 28px rgba(255, 79, 163, 0.35);
+      margin-bottom: 5px;
+    }
+
+    .subtitle {
+      font-size: 0.92rem;
+      color: var(--text-muted);
+      opacity: 0.95;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      margin: 12px 0 15px;
+    }
+
+    button, select {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(216, 180, 254, 0.35);
+      color: var(--text-main);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      backdrop-filter: blur(8px);
+    }
+
+    button:hover, select:hover {
+      background: rgba(255, 79, 163, 0.2);
+      border-color: var(--accent-pink);
+      transform: translateY(-1px);
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, #ec4899, #9333ea);
+      border-color: transparent;
+      box-shadow: 0 4px 18px rgba(236, 72, 153, 0.35);
+    }
+
+    button.phase-btn.active-phase {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent-cyan);
+      color: #bae6fd;
+    }
+
+    select option {
+      background: #1c023d;
+      color: var(--text-main);
+    }
+
+    .canvas-shell {
+      width: 100%;
+      max-width: 1320px;
+      background: rgba(15, 2, 36, 0.64);
+      border: 1px solid rgba(216, 180, 254, 0.22);
+      border-radius: 22px;
+      padding: 15px 16px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+    }
+
+    svg#rag-diagram {
+      width: 100%;
+      height: auto;
+      display: block;
+      user-select: none;
+    }
+
+    .lane-bg {
+      fill: rgba(255, 255, 255, 0.024);
+      stroke: rgba(216, 180, 254, 0.16);
+      stroke-width: 1.2;
+      rx: 14;
+      ry: 14;
+    }
+
+    .lane-title {
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .dashed-path {
+      fill: none;
+      stroke: var(--dash-color);
+      stroke-width: 2.1;
+      stroke-dasharray: 6 6;
+      stroke-linecap: round;
+      transition: stroke 0.25s ease, stroke-width 0.25s ease;
+    }
+
+    .dashed-path.active-route {
+      stroke: #ff4fa3;
+      stroke-width: 3;
+      filter: drop-shadow(0 0 6px rgba(255, 79, 163, 0.65));
+    }
+
+    .arrow-head {
+      fill: var(--dash-color);
+      transition: fill 0.25s ease;
+    }
+
+    .arrow-head.active-route {
+      fill: #ff4fa3;
+    }
+
+    .node-box {
+      fill: var(--node-bg);
+      stroke: var(--node-border);
+      stroke-width: 1.7;
+      stroke-dasharray: 6 4;
+      transition: all 0.25s ease;
+    }
+
+    .node-group {
+      cursor: pointer;
+    }
+
+    .node-group:hover .node-box,
+    .node-group.active .node-box {
+      fill: rgba(65, 10, 134, 0.94);
+      stroke: var(--accent-pink);
+      stroke-width: 2.5;
+      stroke-dasharray: none;
+      filter: drop-shadow(0 0 18px rgba(255, 79, 163, 0.42));
+    }
+
+    .node-step-pill {
+      fill: rgba(255, 255, 255, 0.1);
+      stroke: rgba(216, 180, 254, 0.35);
+      stroke-width: 1;
+    }
+
+    .node-step-txt {
+      fill: #f9a8d4;
+      font-size: 9.2px;
+      font-weight: 800;
+      text-anchor: middle;
+      letter-spacing: 0.04em;
+    }
+
+    .node-title {
+      fill: var(--text-main);
+      font-size: 13.8px;
+      font-weight: 700;
+      text-anchor: middle;
+    }
+
+    .node-sub {
+      fill: #d8b4fe;
+      font-size: 10.3px;
+      font-weight: 500;
+      text-anchor: middle;
+    }
+
+    .edge-label {
+      fill: #f3e8ff;
+      font-size: 11.2px;
+      font-weight: 600;
+      text-anchor: middle;
+      transition: fill 0.25s ease;
+    }
+
+    .edge-label.active-label {
+      fill: #ff85c0;
+      font-weight: 700;
+    }
+
+    .packet-glow {
+      filter: drop-shadow(0 0 9px currentColor);
+    }
+
+    .packet-label {
+      font-size: 9px;
+      font-weight: 800;
+      fill: #ffffff;
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    }
+
+    /* Inspector Panel */
+    .inspector-grid {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 900px) {
+      .inspector-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel-card {
+      padding: 13px 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(216, 180, 254, 0.18);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .stage-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 0.94rem;
+      color: #f9a8d4;
+      margin-bottom: 6px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent-pink);
+      box-shadow: 0 0 10px var(--accent-pink);
+      animation: pulseDot 1.3s infinite ease-in-out;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.6; }
+    }
+
+    .stage-desc {
+      color: #ede9fe;
+      font-size: 0.87rem;
+      line-height: 1.48;
+      margin-bottom: 10px;
+    }
+
+    .io-boxes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 600px) {
+      .io-boxes {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .io-box {
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: rgba(11, 1, 26, 0.72);
+      border: 1px solid rgba(167, 139, 250, 0.24);
+    }
+
+    .io-label {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 4px;
+    }
+
+    .io-label.in-lbl { color: #38bdf8; }
+    .io-label.out-lbl { color: #34d399; }
+
+    .io-content {
+      font-family: 'Fira Code', 'Cascadia Code', Consolas, monospace;
+      font-size: 0.75rem;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      line-height: 1.4;
+    }
+
+    .comp-header {
+      font-size: 0.8rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #fbbf24;
+      margin-bottom: 8px;
+    }
+
+    .comp-checklist {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      font-size: 0.77rem;
+    }
+
+    .comp-item {
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      color: #cbd5e1;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .comp-item:hover {
+      border-color: rgba(255, 79, 163, 0.5);
+    }
+
+    .comp-item.active-comp {
+      background: rgba(255, 79, 163, 0.18);
+      border-color: var(--accent-pink);
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    .legend {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 15px;
+      font-size: 0.77rem;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Simple RAG with Memory: Implementation &amp; Execution Dataflow</h1>
+    <p class="subtitle">Adds Conversation Memory (Short-Term Turns + Summary / Long-Term Memory) to Simple RAG for Multi-Turn Follow-Ups &amp; Context Continuity</p>
+  </header>
+
+  <div class="controls">
+    <button id="toggle-play" class="primary">Pause Flow</button>
+    <button id="step-stage">Next Action</button>
+    <button id="restart-flow">Restart</button>
+    <button id="jump-impl" class="phase-btn">Jump: 1. Implementation (Indexing)</button>
+    <button id="jump-exec" class="phase-btn">Jump: 2. Execution (Memory + RAG + LLM)</button>
+    <select id="speed-select" aria-label="Animation Speed">
+      <option value="0.65">Speed: 0.65x</option>
+      <option value="1" selected>Speed: 1.0x</option>
+      <option value="1.6">Speed: 1.6x</option>
+    </select>
+  </div>
+
+  <div class="canvas-shell">
+    <svg id="rag-diagram" viewBox="0 0 1280 730" role="img" aria-label="Simple RAG with Memory Implementation and Execution Architecture Diagram">
+      <!-- PHASE 1 SWIMLANE: IMPLEMENTATION (DATA PREPARATION & STORAGE) -->
+      <rect class="lane-bg" x="16" y="14" width="1248" height="225" />
+      <text class="lane-title" x="34" y="37" fill="#38bdf8">1. Implementation Pipeline (Offline Data Preparation &amp; Vector Storage)</text>
+
+      <!-- PHASE 2 SWIMLANE: EXECUTION WITH MEMORY (RUNTIME QUERY + MEMORY + RETRIEVAL + LLM) -->
+      <rect class="lane-bg" x="16" y="425" width="1248" height="288" />
+      <text class="lane-title" x="34" y="448" fill="#ff4fa3">2. Execution Pipeline with Memory (Query Rewrite/Recall + Top-K Retrieval + Context + Memory Update)</text>
+
+      <!-- CENTRAL VECTOR DATABASE (CONNECTS BOTH PIPELINES) -->
+      <g id="node-store" class="node-group" data-step="3" data-info="Vector Store / Database: Persists embedding vectors, original chunk text, and metadata (file_name, page, chunk_id) for similarity search.">
+        <path class="node-box" d="M 965 292 L 965 378 A 120 18 0 0 0 1205 378 L 1205 292" />
+        <ellipse class="node-box" cx="1085" cy="292" rx="120" ry="18" />
+        <rect class="node-step-pill" x="1040" y="314" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="1085" y="326">COMPONENT 4</text>
+        <text class="node-title" x="1085" y="347">Vector Storage</text>
+        <text class="node-sub" x="1085" y="365">Vectors + Text + Metadata</text>
+        <text class="node-sub" x="1085" y="381">(pgvector / Chroma / Qdrant)</text>
+      </g>
+
+      <!-- ================= PHASE 1 EDGES ================= -->
+      <!-- 1. Input Files -> Chunking -->
+      <path id="path-1" class="dashed-path" d="M 232 132 L 348 132" />
+      <polygon id="arrow-1" class="arrow-head" points="348,127.5 357,132 348,136.5" />
+      <text id="label-1" class="edge-label" x="292" y="117">Raw Text</text>
+
+      <!-- 2. Chunking -> Embeddings -->
+      <path id="path-2" class="dashed-path" d="M 578 132 L 692 132" />
+      <polygon id="arrow-2" class="arrow-head" points="692,127.5 701,132 692,136.5" />
+      <text id="label-2" class="edge-label" x="636" y="117">Text Chunks</text>
+      <text id="label-2b" class="edge-label" x="636" y="149">+ Metadata</text>
+
+      <!-- 3. Embeddings -> Vector Storage -->
+      <path id="path-3" class="dashed-path" d="M 915 132 L 1085 132 L 1085 265" />
+      <polygon id="arrow-3" class="arrow-head" points="1080.5,265 1085,274 1089.5,265" />
+      <text id="label-3" class="edge-label" x="1000" y="117">Vectors [1536-d]</text>
+      <text id="label-3b" class="edge-label" x="1152" y="210">Store / Upsert</text>
+
+      <!-- ================= PHASE 2 EDGES ================= -->
+      <!-- 4. User -> Query & Memory Recall -->
+      <path id="path-4" class="dashed-path" d="M 182 574 L 244 574" />
+      <polygon id="arrow-4" class="arrow-head" points="244,569.5 253,574 244,578.5" />
+      <text id="label-4" class="edge-label" x="214" y="558">Turn Input</text>
+
+      <!-- 5. Query & Memory Recall -> Vector Storage (Standalone/Resolved Query Vector Search) -->
+      <path id="path-5" class="dashed-path" d="M 435 512 L 974 388" />
+      <polygon id="arrow-5" class="arrow-head" points="970,384 980,386.5 973,393" />
+      <text id="label-5" class="edge-label" x="670" y="438">Resolved Query Vector Search</text>
+
+      <!-- 6. Vector Storage -> Context Building (Top-K Chunks) -->
+      <path id="path-6" class="dashed-path" d="M 1005 402 L 656 512" />
+      <polygon id="arrow-6" class="arrow-head" points="660,515.5 650,514 657,507" />
+      <text id="label-6" class="edge-label" x="885" y="476">Top-K Relevant Chunks</text>
+
+      <!-- 7. Conversation Memory -> Context Building (Chat History + Summary) -->
+      <path id="path-7" class="dashed-path" d="M 352 642 L 560 606" />
+      <polygon id="arrow-7" class="arrow-head" points="556,602.5 566,605 558,611.5" />
+      <text id="label-7" class="edge-label" x="456" y="644">Recent Turns + Summary</text>
+
+      <!-- 8. Context Building -> LLM -->
+      <path id="path-8" class="dashed-path" d="M 744 574 L 818 574" />
+      <polygon id="arrow-8" class="arrow-head" points="818,569.5 827,574 818,578.5" />
+      <text id="label-8" class="edge-label" x="782" y="556">Prompt +</text>
+      <text id="label-8b" class="edge-label" x="782" y="592">Memory+RAG</text>
+
+      <!-- 9. LLM -> User Output -->
+      <path id="path-9" class="dashed-path" d="M 998 574 L 1068 574" />
+      <polygon id="arrow-9" class="arrow-head" points="1068,569.5 1077,574 1068,578.5" />
+      <text id="label-9" class="edge-label" x="1034" y="558">Response</text>
+
+      <!-- 10. LLM / Turn -> Conversation Memory (Persist Turn & Rolling Summary) -->
+      <path id="path-10" class="dashed-path" d="M 912 636 L 912 688 L 352 688 L 352 678" />
+      <polygon id="arrow-10" class="arrow-head" points="347.5,678 352,669 356.5,678" />
+      <text id="label-10" class="edge-label" x="632" y="681">Append (User Query, Assistant Answer) &amp; Update Memory State</text>
+
+      <!-- ================= PHASE 1 NODES ================= -->
+      <!-- Component 1: Input Files -->
+      <g id="node-files" class="node-group" data-step="0" data-info="Input Files: Source documents (PDFs, DOCX, TXT, Markdown) loaded and parsed into clean text + metadata.">
+        <polygon class="node-box" points="58,68 242,68 218,196 34,196" />
+        <rect class="node-step-pill" x="93" y="80" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="138" y="92">COMPONENT 1</text>
+        <text class="node-title" x="138" y="120">Input Files</text>
+        <text class="node-sub" x="138" y="140">PDFs / Docs / Policies</text>
+        <text class="node-sub" x="138" y="158">Extract Clean Text</text>
+      </g>
+
+      <!-- Component 2: Chunking -->
+      <g id="node-chunking" class="node-group" data-step="1" data-info="Chunking: Splits extracted text into overlapping chunks (e.g., 400 tokens + 50-token overlap) to preserve local context.">
+        <rect class="node-box" x="358" y="68" width="220" height="128" rx="10" />
+        <rect class="node-step-pill" x="423" y="80" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="468" y="92">COMPONENT 2</text>
+        <text class="node-title" x="468" y="120">Chunking</text>
+        <text class="node-sub" x="468" y="140">Split into 400-Token Chunks</text>
+        <text class="node-sub" x="468" y="158">+ 50-Token Overlap</text>
+      </g>
+
+      <!-- Component 3: Embeddings -->
+      <g id="node-embeddings" class="node-group" data-step="2" data-info="Embeddings: Transforms each text chunk into a dense numeric vector using an embedding model.">
+        <rect class="node-box" x="702" y="68" width="213" height="128" rx="10" />
+        <rect class="node-step-pill" x="763" y="80" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="808" y="92">COMPONENT 3</text>
+        <text class="node-title" x="808" y="120">Embeddings</text>
+        <text class="node-sub" x="808" y="140">Text → Numeric Vector</text>
+        <text class="node-sub" x="808" y="158">[0.021, -0.44, ... 1536-d]</text>
+      </g>
+
+      <!-- ================= PHASE 2 NODES ================= -->
+      <!-- Component 5: User -->
+      <g id="node-user" class="node-group" data-step="3" data-info="User: Sends a new question or follow-up (e.g., 'What about international travel?') within an active conversation.">
+        <polygon class="node-box" points="48,512 190,512 170,636 28,636" />
+        <rect class="node-step-pill" x="64" y="524" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="109" y="536">COMPONENT 5</text>
+        <text class="node-title" x="109" y="564">User</text>
+        <text class="node-sub" x="109" y="584">Query or Follow-Up</text>
+        <text class="node-sub" x="109" y="602">(Multi-Turn Chat)</text>
+      </g>
+
+      <!-- Component 6: Query & Retrieval -->
+      <g id="node-retrieval" class="node-group" data-step="4" data-info="Query & Retrieval: Resolves pronouns/follow-ups using memory if needed, embeds the query, and runs similarity search against Vector Storage.">
+        <rect class="node-box" x="254" y="484" width="196" height="118" rx="10" />
+        <rect class="node-step-pill" x="307" y="496" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="352" y="508">COMPONENT 6</text>
+        <text class="node-title" x="352" y="534">Query Embed</text>
+        <text class="node-title" x="352" y="552">&amp; Retrieval</text>
+        <text class="node-sub" x="352" y="572">Resolved Query → Top-K</text>
+      </g>
+
+      <!-- Component 9: Conversation Memory Store -->
+      <g id="node-memory" class="node-group" data-step="6" data-info="Conversation Memory: Stores recent chat turns (window buffer), rolling conversation summary, and key user preferences/facts across turns.">
+        <rect class="node-box" x="254" y="612" width="196" height="58" rx="10" />
+        <rect class="node-step-pill" x="307" y="617" width="90" height="14" rx="7" />
+        <text class="node-step-txt" x="352" y="627" style="font-size:8px;">MEMORY STORE</text>
+        <text class="node-title" x="352" y="645" style="font-size:12.5px;">Chat History &amp; Summary</text>
+        <text class="node-sub" x="352" y="661" style="font-size:9.8px;">Window Buffer + Session Facts</text>
+      </g>
+
+      <!-- Component 7: Context Building -->
+      <g id="node-context" class="node-group" data-step="6" data-info="Context Building: Combines System Rules + Conversation Memory (recent turns/summary) + Top-K Retrieved Chunks + Current Query.">
+        <rect class="node-box" x="546" y="512" width="198" height="124" rx="10" />
+        <rect class="node-step-pill" x="600" y="524" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="645" y="536">COMPONENT 7</text>
+        <text class="node-title" x="645" y="562">Context Building</text>
+        <text class="node-sub" x="645" y="582">System + Memory History</text>
+        <text class="node-sub" x="645" y="600">+ Top-K Chunks + Query</text>
+      </g>
+
+      <!-- Component 8: Large Language Model -->
+      <g id="node-llm" class="node-group" data-step="7" data-info="LLM: Generates a grounded, context-aware response consistent with prior turns and retrieved documents.">
+        <rect class="node-box" x="828" y="512" width="170" height="124" rx="10" />
+        <rect class="node-step-pill" x="868" y="524" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="913" y="536">COMPONENT 8</text>
+        <text class="node-title" x="913" y="562">LLM</text>
+        <text class="node-sub" x="913" y="582">Grounded + Multi-Turn</text>
+        <text class="node-sub" x="913" y="600">Response Generation</text>
+      </g>
+
+      <!-- Component 10: Final Output -->
+      <g id="node-output" class="node-group" data-step="8" data-info="Final Output: Returns the generated answer to the user while the turn is recorded into memory.">
+        <polygon class="node-box" points="1084,512 1222,512 1202,636 1064,636" />
+        <rect class="node-step-pill" x="1098" y="524" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="1143" y="536">OUTPUT</text>
+        <text class="node-title" x="1143" y="562">Generated</text>
+        <text class="node-title" x="1143" y="580">Answer</text>
+        <text class="node-sub" x="1143" y="598">Grounded + Contextual</text>
+      </g>
+
+      <!-- Animated Packets Layer -->
+      <g id="packets-layer"></g>
+    </svg>
+
+    <div class="inspector-grid">
+      <div class="panel-card">
+        <div>
+          <div class="stage-badge">
+            <span class="dot"></span>
+            <span id="stage-title">Action 1/10: Input Files → Extract Clean Text</span>
+          </div>
+          <div class="stage-desc" id="stage-description">
+            Raw source documents (PDFs, Word files, knowledge base articles) are loaded and parsed into clean plain text with file metadata.
+          </div>
+        </div>
+        <div class="io-boxes">
+          <div class="io-box">
+            <div class="io-label in-lbl">Input to Component</div>
+            <div class="io-content" id="stage-input">./docs/hr_handbook.pdf (18 pages)</div>
+          </div>
+          <div class="io-box">
+            <div class="io-label out-lbl">Output Produced</div>
+            <div class="io-content" id="stage-output">clean_text: "Domestic travel per diem is $75..."
+meta: {"source": "hr_handbook.pdf"}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="comp-header">Components &amp; Memory Flow (Click Any to Inspect)</div>
+        <div class="comp-checklist" id="comp-checklist">
+          <div class="comp-item active-comp" data-idx="0">1. Input Files (Load &amp; Parse)</div>
+          <div class="comp-item" data-idx="1">2. Chunking (Split Text)</div>
+          <div class="comp-item" data-idx="2">3. Embeddings (Vectorize)</div>
+          <div class="comp-item" data-idx="3">4. User (Follow-Up Query)</div>
+          <div class="comp-item" data-idx="4">5. Query &amp; Retrieval (Top-K)</div>
+          <div class="comp-item" data-idx="6">6. Memory → Context Builder</div>
+          <div class="comp-item" data-idx="7">7. LLM → Response</div>
+          <div class="comp-item" data-idx="9">8. Memory Update (Save Turn)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span class="legend-item"><span class="swatch" style="background:#38bdf8;"></span>Files &amp; Raw Text</span>
+      <span class="legend-item"><span class="swatch" style="background:#a78bfa;"></span>Chunks &amp; Top-K Context</span>
+      <span class="legend-item"><span class="swatch" style="background:#fbbf24;"></span>Embedding Vectors</span>
+      <span class="legend-item"><span class="swatch" style="background:#ff4fa3;"></span>User Query &amp; Search</span>
+      <span class="legend-item"><span class="swatch" style="background:#fb923c;"></span>Conversation Memory</span>
+      <span class="legend-item"><span class="swatch" style="background:#34d399;"></span>Built Prompt &amp; LLM Response</span>
+    </div>
+  </div>
+
+  <script>
+    const stages = [
+      {
+        pathId: 'path-1', arrowId: 'arrow-1', labelIds: ['label-1'],
+        activeNodes: ['node-files', 'node-chunking'], compIdx: 0,
+        title: 'Action 1/10: Input Files → Text Extraction',
+        desc: 'Source documents are loaded and parsed into clean plain text with source/page metadata for offline indexing.',
+        input: 'Raw files: hr_handbook.pdf, travel_policy.md',
+        output: 'clean_text + {"source": "hr_handbook.pdf", "page": 9}',
+        color: '#38bdf8', badge: 'TEXT', duration: 1450
+      },
+      {
+        pathId: 'path-2', arrowId: 'arrow-2', labelIds: ['label-2', 'label-2b'],
+        activeNodes: ['node-chunking', 'node-embeddings'], compIdx: 1,
+        title: 'Action 2/10: Chunking → Split into Overlapping Pieces',
+        desc: 'Text is split into ~400-token chunks with a 50-token overlap so policy details across boundaries stay intact.',
+        input: 'Extracted text stream',
+        output: 'Chunks (~400 tokens, 50 overlap) + chunk_id metadata',
+        color: '#a78bfa', badge: 'CHUNKS', duration: 1500
+      },
+      {
+        pathId: 'path-3', arrowId: 'arrow-3', labelIds: ['label-3', 'label-3b'],
+        activeNodes: ['node-embeddings', 'node-store'], compIdx: 2,
+        title: 'Action 3/10: Embeddings → Vector Storage (Upsert)',
+        desc: 'Each chunk is converted into a dense numeric vector and upserted into Vector Storage alongside its text and metadata.',
+        input: 'Chunk: "Domestic travel per diem is $75/day..."',
+        output: 'Stored vector [0.014, -0.27, ...] + text + metadata',
+        color: '#fbbf24', badge: 'VEC+DB', duration: 1650
+      },
+      {
+        pathId: 'path-4', arrowId: 'arrow-4', labelIds: ['label-4'],
+        activeNodes: ['node-user', 'node-retrieval'], compIdx: 3,
+        title: 'Action 4/10: User → Submits Turn / Follow-Up Question',
+        desc: 'The user asks a follow-up question in an ongoing session (e.g., referencing an earlier topic like travel per diem).',
+        input: 'Follow-up query: "What about international trips for that?"',
+        output: 'Turn input sent to Query & Memory Recall',
+        color: '#ff4fa3', badge: 'TURN', duration: 1400
+      },
+      {
+        pathId: 'path-5', arrowId: 'arrow-5', labelIds: ['label-5'],
+        activeNodes: ['node-retrieval', 'node-memory', 'node-store'], compIdx: 4,
+        title: 'Action 5/10: Query & Memory Recall → Vector Search',
+        desc: 'Uses recent memory if needed to disambiguate follow-ups ("that" → travel per diem), embeds the resolved query, and searches Vector Storage.',
+        input: 'Resolved query: "International travel per diem policy"',
+        output: 'Query vector → Cosine similarity scan in Vector Storage',
+        color: '#fbbf24', badge: 'SEARCH', duration: 1650
+      },
+      {
+        pathId: 'path-6', arrowId: 'arrow-6', labelIds: ['label-6'],
+        activeNodes: ['node-store', 'node-context'], compIdx: 4,
+        title: 'Action 6/10: Vector Storage → Returns Top-K Chunks',
+        desc: 'Vector Storage returns the Top-K highest-matching document chunks with similarity scores and source metadata.',
+        input: 'Query vector similarity match',
+        output: 'Top-K chunks: [International Per Diem Chunk (0.93), ...]',
+        color: '#a78bfa', badge: 'TOP-K', duration: 1550
+      },
+      {
+        pathId: 'path-7', arrowId: 'arrow-7', labelIds: ['label-7'],
+        activeNodes: ['node-memory', 'node-context'], compIdx: 5,
+        title: 'Action 7/10: Conversation Memory → Supplies History & Summary',
+        desc: 'Memory retrieves recent conversation turns (window buffer) and rolling summary/facts so the LLM remembers prior discussion.',
+        input: 'session_id: "sess_101"',
+        output: 'Last 4 turns + summary: "User asked about domestic $75 per diem."',
+        color: '#fb923c', badge: 'MEMORY', duration: 1550
+      },
+      {
+        pathId: 'path-8', arrowId: 'arrow-8', labelIds: ['label-8', 'label-8b'],
+        activeNodes: ['node-context', 'node-llm'], compIdx: 5,
+        title: 'Action 8/10: Context Building → Assembles Memory + RAG Prompt',
+        desc: 'Context Builder combines System Rules + Conversation Memory + Top-K Retrieved Chunks + Current Query into one prompt for the LLM.',
+        input: 'Memory turns/summary + Top-K chunks + Follow-up query',
+        output: 'Augmented Prompt [System + History + Context + Query]',
+        color: '#34d399', badge: 'PROMPT', duration: 1650
+      },
+      {
+        pathId: 'path-9', arrowId: 'arrow-9', labelIds: ['label-9'],
+        activeNodes: ['node-llm', 'node-output'], compIdx: 6,
+        title: 'Action 9/10: LLM → Generates Grounded Multi-Turn Response',
+        desc: 'The LLM produces a coherent, grounded answer using retrieved facts while staying consistent with earlier turns.',
+        input: 'Augmented Prompt (Memory + RAG Context + Query)',
+        output: '"International per diem is $120/day (up from the $75 domestic rate)."',
+        color: '#34d399', badge: 'ANSWER', duration: 1650
+      },
+      {
+        pathId: 'path-10', arrowId: 'arrow-10', labelIds: ['label-10'],
+        activeNodes: ['node-llm', 'node-memory'], compIdx: 7,
+        title: 'Action 10/10: Persist Turn & Update Conversation Memory',
+        desc: 'Appends the new (User Query, Assistant Response) pair to memory and updates the rolling summary/window so future turns retain context.',
+        input: 'Latest (User Query, Assistant Answer) pair',
+        output: 'Memory state updated (turns + rolling summary saved)',
+        color: '#fb923c', badge: 'SAVE MEM', duration: 1700
+      }
+    ];
+
+    const packetsLayer = document.getElementById('packets-layer');
+    const stageTitleEl = document.getElementById('stage-title');
+    const stageDescEl = document.getElementById('stage-description');
+    const stageInputEl = document.getElementById('stage-input');
+    const stageOutputEl = document.getElementById('stage-output');
+
+    const toggleBtn = document.getElementById('toggle-play');
+    const stepBtn = document.getElementById('step-stage');
+    const restartBtn = document.getElementById('restart-flow');
+    const jumpImplBtn = document.getElementById('jump-impl');
+    const jumpExecBtn = document.getElementById('jump-exec');
+    const speedSelect = document.getElementById('speed-select');
+    const compItems = document.querySelectorAll('.comp-item');
+
+    let currentStageIndex = 0;
+    let isPlaying = true;
+    let speedMultiplier = 1;
+    let animFrameId = null;
+    let stageStartTime = null;
+    let pausedElapsed = 0;
+    let activePacketGroup = null;
+
+    function clearHighlights() {
+      document.querySelectorAll('.dashed-path').forEach(el => el.classList.remove('active-route'));
+      document.querySelectorAll('.arrow-head').forEach(el => el.classList.remove('active-route'));
+      document.querySelectorAll('.edge-label').forEach(el => el.classList.remove('active-label'));
+      document.querySelectorAll('.node-group').forEach(el => el.classList.remove('active'));
+      compItems.forEach(el => el.classList.remove('active-comp'));
+    }
+
+    function applyStageHighlights(stage, idx) {
+      clearHighlights();
+      const pathEl = document.getElementById(stage.pathId);
+      const arrowEl = document.getElementById(stage.arrowId);
+      if (pathEl) pathEl.classList.add('active-route');
+      if (arrowEl) arrowEl.classList.add('active-route');
+
+      stage.labelIds.forEach(id => {
+        const lbl = document.getElementById(id);
+        if (lbl) lbl.classList.add('active-label');
+      });
+
+      stage.activeNodes.forEach(id => {
+        const node = document.getElementById(id);
+        if (node) node.classList.add('active');
+      });
+
+      const activeChecklistEl = document.querySelector(`.comp-item[data-idx="${stage.compIdx}"]`);
+      if (activeChecklistEl) activeChecklistEl.classList.add('active-comp');
+
+      jumpImplBtn.classList.toggle('active-phase', idx < 3);
+      jumpExecBtn.classList.toggle('active-phase', idx >= 3);
+
+      stageTitleEl.textContent = stage.title;
+      stageDescEl.textContent = stage.desc;
+      stageInputEl.textContent = stage.input;
+      stageOutputEl.textContent = stage.output;
+    }
+
+    function createPacket(stage) {
+      packetsLayer.innerHTML = '';
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('class', 'packet-glow');
+      g.style.color = stage.color;
+
+      const pill = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      pill.setAttribute('x', '-30');
+      pill.setAttribute('y', '-12');
+      pill.setAttribute('width', '60');
+      pill.setAttribute('height', '24');
+      pill.setAttribute('rx', '12');
+      pill.setAttribute('fill', stage.color);
+      pill.setAttribute('stroke', '#ffffff');
+      pill.setAttribute('stroke-width', '1.6');
+
+      const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      txt.setAttribute('class', 'packet-label');
+      txt.textContent = stage.badge;
+
+      g.appendChild(pill);
+      g.appendChild(txt);
+      packetsLayer.appendChild(g);
+      return g;
+    }
+
+    function positionPacketOnPath(packetGroup, pathEl, progress) {
+      const len = pathEl.getTotalLength();
+      const pt = pathEl.getPointAtLength(len * Math.min(Math.max(progress, 0), 1));
+      packetGroup.setAttribute('transform', `translate(${pt.x}, ${pt.y})`);
+    }
+
+    function startStage(index, keepPaused = false) {
+      if (animFrameId) {
+        cancelAnimationFrame(animFrameId);
+        animFrameId = null;
+      }
+      currentStageIndex = ((index % stages.length) + stages.length) % stages.length;
+      const stage = stages[currentStageIndex];
+      applyStageHighlights(stage, currentStageIndex);
+      activePacketGroup = createPacket(stage);
+      const pathEl = document.getElementById(stage.pathId);
+      positionPacketOnPath(activePacketGroup, pathEl, 0);
+      pausedElapsed = 0;
+      stageStartTime = performance.now();
+
+      if (!keepPaused && isPlaying) {
+        animFrameId = requestAnimationFrame(tick);
+      }
+    }
+
+    function tick(now) {
+      if (!isPlaying) return;
+      const stage = stages[currentStageIndex];
+      const pathEl = document.getElementById(stage.pathId);
+      const effectiveDuration = stage.duration / speedMultiplier;
+      const elapsed = pausedElapsed + (now - stageStartTime);
+      const rawProgress = elapsed / effectiveDuration;
+
+      if (rawProgress >= 1) {
+        positionPacketOnPath(activePacketGroup, pathEl, 1);
+        startStage(currentStageIndex + 1, false);
+        return;
+      }
+
+      const eased = rawProgress < 0.5
+        ? 2 * rawProgress * rawProgress
+        : 1 - Math.pow(-2 * rawProgress + 2, 2) / 2;
+
+      positionPacketOnPath(activePacketGroup, pathEl, eased);
+      animFrameId = requestAnimationFrame(tick);
+    }
+
+    toggleBtn.addEventListener('click', () => {
+      if (isPlaying) {
+        isPlaying = false;
+        pausedElapsed += performance.now() - stageStartTime;
+        if (animFrameId) cancelAnimationFrame(animFrameId);
+        toggleBtn.textContent = 'Resume Flow';
+      } else {
+        isPlaying = true;
+        stageStartTime = performance.now();
+        toggleBtn.textContent = 'Pause Flow';
+        animFrameId = requestAnimationFrame(tick);
+      }
+    });
+
+    stepBtn.addEventListener('click', () => startStage(currentStageIndex + 1, !isPlaying));
+    restartBtn.addEventListener('click', () => startStage(0, !isPlaying));
+    jumpImplBtn.addEventListener('click', () => startStage(0, !isPlaying));
+    jumpExecBtn.addEventListener('click', () => startStage(3, !isPlaying));
+
+    speedSelect.addEventListener('change', (e) => {
+      const now = performance.now();
+      if (isPlaying) {
+        pausedElapsed += now - stageStartTime;
+        stageStartTime = now;
+      }
+      speedMultiplier = parseFloat(e.target.value);
+    });
+
+    compItems.forEach(item => {
+      item.addEventListener('click', () => {
+        const idx = parseInt(item.getAttribute('data-idx'), 10);
+        startStage(idx, !isPlaying);
+      });
+    });
+
+    document.querySelectorAll('.node-group').forEach(node => {
+      node.addEventListener('click', () => {
+        const step = parseInt(node.getAttribute('data-step'), 10);
+        if (!isNaN(step) && step < stages.length) {
+          startStage(step, !isPlaying);
+        }
+      });
+      node.addEventListener('mouseenter', () => {
+        const info = node.getAttribute('data-info');
+        if (info) stageDescEl.textContent = info;
+      });
+      node.addEventListener('mouseleave', () => {
+        stageDescEl.textContent = stages[currentStageIndex].desc;
+      });
+    });
+
+    startStage(0, false);
+  </script>
+</body>
+</html>

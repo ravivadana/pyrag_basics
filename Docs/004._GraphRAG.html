@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>004 — GraphRAG: Complete Implementation &amp; Execution Dataflow</title>
+  <style>
+    :root {
+      --bg-deep: #110029;
+      --bg-mid: #23034a;
+      --node-bg: rgba(34, 5, 74, 0.82);
+      --node-border: rgba(216, 180, 254, 0.44);
+      --accent-pink: #ff4fa3;
+      --accent-cyan: #38bdf8;
+      --accent-amber: #fbbf24;
+      --accent-emerald: #34d399;
+      --accent-violet: #a78bfa;
+      --accent-orange: #fb923c;
+      --text-main: #f8fafc;
+      --text-muted: #d8b4fe;
+      --dash-color: rgba(233, 213, 255, 0.36);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--text-main);
+      background:
+        radial-gradient(circle at 12% 12%, rgba(126, 34, 206, 0.44), transparent 45%),
+        radial-gradient(circle at 88% 18%, rgba(236, 72, 153, 0.24), transparent 45%),
+        radial-gradient(circle at 50% 95%, rgba(76, 29, 149, 0.55), transparent 55%),
+        linear-gradient(135deg, var(--bg-deep) 0%, var(--bg-mid) 52%, #160134 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 22px 16px 28px;
+      overflow-x: hidden;
+    }
+
+    header {
+      text-align: center;
+      max-width: 1240px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-size: clamp(1.5rem, 2.9vw, 2.25rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--accent-pink);
+      text-shadow: 0 0 28px rgba(255, 79, 163, 0.35);
+      margin-bottom: 5px;
+    }
+
+    .subtitle {
+      font-size: 0.91rem;
+      color: var(--text-muted);
+      opacity: 0.95;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      margin: 12px 0 15px;
+    }
+
+    button, select {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(216, 180, 254, 0.35);
+      color: var(--text-main);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      backdrop-filter: blur(8px);
+    }
+
+    button:hover, select:hover {
+      background: rgba(255, 79, 163, 0.2);
+      border-color: var(--accent-pink);
+      transform: translateY(-1px);
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, #ec4899, #9333ea);
+      border-color: transparent;
+      box-shadow: 0 4px 18px rgba(236, 72, 153, 0.35);
+    }
+
+    button.phase-btn.active-phase {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent-cyan);
+      color: #bae6fd;
+    }
+
+    select option {
+      background: #1c023d;
+      color: var(--text-main);
+    }
+
+    .canvas-shell {
+      width: 100%;
+      max-width: 1380px;
+      background: rgba(15, 2, 36, 0.64);
+      border: 1px solid rgba(216, 180, 254, 0.22);
+      border-radius: 22px;
+      padding: 15px 16px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+    }
+
+    svg#rag-diagram {
+      width: 100%;
+      height: auto;
+      display: block;
+      user-select: none;
+    }
+
+    .lane-bg {
+      fill: rgba(255, 255, 255, 0.024);
+      stroke: rgba(216, 180, 254, 0.16);
+      stroke-width: 1.2;
+      rx: 14;
+      ry: 14;
+    }
+
+    .lane-title {
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .dashed-path {
+      fill: none;
+      stroke: var(--dash-color);
+      stroke-width: 2.1;
+      stroke-dasharray: 6 6;
+      stroke-linecap: round;
+      transition: stroke 0.25s ease, stroke-width 0.25s ease;
+    }
+
+    .dashed-path.active-route {
+      stroke: #ff4fa3;
+      stroke-width: 3;
+      filter: drop-shadow(0 0 6px rgba(255, 79, 163, 0.65));
+    }
+
+    .arrow-head {
+      fill: var(--dash-color);
+      transition: fill 0.25s ease;
+    }
+
+    .arrow-head.active-route {
+      fill: #ff4fa3;
+    }
+
+    .node-box {
+      fill: var(--node-bg);
+      stroke: var(--node-border);
+      stroke-width: 1.7;
+      stroke-dasharray: 6 4;
+      transition: all 0.25s ease;
+    }
+
+    .node-group {
+      cursor: pointer;
+    }
+
+    .node-group:hover .node-box,
+    .node-group.active .node-box {
+      fill: rgba(65, 10, 134, 0.94);
+      stroke: var(--accent-pink);
+      stroke-width: 2.5;
+      stroke-dasharray: none;
+      filter: drop-shadow(0 0 18px rgba(255, 79, 163, 0.42));
+    }
+
+    .node-step-pill {
+      fill: rgba(255, 255, 255, 0.1);
+      stroke: rgba(216, 180, 254, 0.35);
+      stroke-width: 1;
+    }
+
+    .node-step-txt {
+      fill: #f9a8d4;
+      font-size: 9px;
+      font-weight: 800;
+      text-anchor: middle;
+      letter-spacing: 0.04em;
+    }
+
+    .node-title {
+      fill: var(--text-main);
+      font-size: 13.4px;
+      font-weight: 700;
+      text-anchor: middle;
+    }
+
+    .node-sub {
+      fill: #d8b4fe;
+      font-size: 10px;
+      font-weight: 500;
+      text-anchor: middle;
+    }
+
+    .edge-label {
+      fill: #f3e8ff;
+      font-size: 11px;
+      font-weight: 600;
+      text-anchor: middle;
+      transition: fill 0.25s ease;
+    }
+
+    .edge-label.active-label {
+      fill: #ff85c0;
+      font-weight: 700;
+    }
+
+    .packet-glow {
+      filter: drop-shadow(0 0 9px currentColor);
+    }
+
+    .packet-label {
+      font-size: 8.8px;
+      font-weight: 800;
+      fill: #ffffff;
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    }
+
+    /* Inspector Panel */
+    .inspector-grid {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 900px) {
+      .inspector-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel-card {
+      padding: 13px 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(216, 180, 254, 0.18);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .stage-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 0.94rem;
+      color: #f9a8d4;
+      margin-bottom: 6px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent-pink);
+      box-shadow: 0 0 10px var(--accent-pink);
+      animation: pulseDot 1.3s infinite ease-in-out;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.6; }
+    }
+
+    .stage-desc {
+      color: #ede9fe;
+      font-size: 0.87rem;
+      line-height: 1.48;
+      margin-bottom: 10px;
+    }
+
+    .io-boxes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 600px) {
+      .io-boxes {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .io-box {
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: rgba(11, 1, 26, 0.72);
+      border: 1px solid rgba(167, 139, 250, 0.24);
+    }
+
+    .io-label {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 4px;
+    }
+
+    .io-label.in-lbl { color: #38bdf8; }
+    .io-label.out-lbl { color: #34d399; }
+
+    .io-content {
+      font-family: 'Fira Code', 'Cascadia Code', Consolas, monospace;
+      font-size: 0.75rem;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      line-height: 1.4;
+    }
+
+    .comp-header {
+      font-size: 0.8rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #fbbf24;
+      margin-bottom: 8px;
+    }
+
+    .comp-checklist {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      font-size: 0.77rem;
+    }
+
+    .comp-item {
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      color: #cbd5e1;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .comp-item:hover {
+      border-color: rgba(255, 79, 163, 0.5);
+    }
+
+    .comp-item.active-comp {
+      background: rgba(255, 79, 163, 0.18);
+      border-color: var(--accent-pink);
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    .legend {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 15px;
+      font-size: 0.77rem;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>004 — GraphRAG: Complete Implementation &amp; Execution Dataflow</h1>
+    <p class="subtitle">Entity &amp; Relationship Extraction, Knowledge Graph + Vector Index, Multi-Hop Graph Traversal &amp; Community/Subgraph Synthesis</p>
+  </header>
+
+  <div class="controls">
+    <button id="toggle-play" class="primary">Pause Flow</button>
+    <button id="step-stage">Next Action</button>
+    <button id="restart-flow">Restart</button>
+    <button id="jump-impl" class="phase-btn">Jump: 1. Implementation (Graph &amp; Vector Index)</button>
+    <button id="jump-exec" class="phase-btn">Jump: 2. Execution (Graph + Vector Retrieval)</button>
+    <select id="speed-select" aria-label="Animation Speed">
+      <option value="0.65">Speed: 0.65x</option>
+      <option value="1" selected>Speed: 1.0x</option>
+      <option value="1.6">Speed: 1.6x</option>
+    </select>
+  </div>
+
+  <div class="canvas-shell">
+    <svg id="rag-diagram" viewBox="0 0 1340 740" role="img" aria-label="GraphRAG Implementation and Execution Architecture Diagram">
+      <!-- PHASE 1 SWIMLANE: IMPLEMENTATION (GRAPH EXTRACTION & STORAGE) -->
+      <rect class="lane-bg" x="16" y="14" width="1308" height="226" />
+      <text class="lane-title" x="34" y="37" fill="#38bdf8">1. Implementation Pipeline (Chunking → Entity/Relation Graph + Chunk Embeddings)</text>
+
+      <!-- PHASE 2 SWIMLANE: EXECUTION (ENTITY LINKING + GRAPH TRAVERSAL + VECTOR SEARCH + SYNTHESIS) -->
+      <rect class="lane-bg" x="16" y="438" width="1308" height="284" />
+      <text class="lane-title" x="34" y="461" fill="#ff4fa3">2. Execution Pipeline (Query → Entity Linking &amp; Graph Traversal + Vector Match → Subgraph Context → LLM)</text>
+
+      <!-- CENTRAL KNOWLEDGE GRAPH & VECTOR INDEX (CONNECTS BOTH PIPELINES) -->
+      <g id="node-graph" class="node-group" data-step="2" data-info="Knowledge Graph & Vector Index: Stores typed nodes (Entities, Communities), directed edges (Relationships), and chunk/entity embeddings for multi-hop + semantic retrieval.">
+        <path class="node-box" d="M 970 282 L 970 376 A 160 18 0 0 0 1290 376 L 1290 282" />
+        <ellipse class="node-box" cx="1130" cy="282" rx="160" ry="18" />
+        <rect class="node-step-pill" x="1085" y="304" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="1130" y="316">COMPONENT 4</text>
+        <text class="node-title" x="1130" y="337">Knowledge Graph + Vectors</text>
+        <text class="node-sub" x="1130" y="355">Entities • Edges • Communities</text>
+        <text class="node-sub" x="1130" y="371">(Neo4j / Memgraph + pgvector/Qdrant)</text>
+      </g>
+
+      <!-- ================= PHASE 1 EDGES ================= -->
+      <!-- 1. Input Files -> Chunking -->
+      <path id="path-1" class="dashed-path" d="M 216 130 L 306 130" />
+      <polygon id="arrow-1" class="arrow-head" points="306,125.5 315,130 306,134.5" />
+      <text id="label-1" class="edge-label" x="262" y="115">Raw Text</text>
+
+      <!-- 2. Chunking -> Entity & Relation Extractor -->
+      <path id="path-2" class="dashed-path" d="M 486 130 L 574 130" />
+      <polygon id="arrow-2" class="arrow-head" points="574,125.5 583,130 574,134.5" />
+      <text id="label-2" class="edge-label" x="530" y="115">Chunks</text>
+
+      <!-- 3. Entity & Relation Extractor -> Embeddings & Graph Builder -->
+      <path id="path-3" class="dashed-path" d="M 792 130 L 878 130" />
+      <polygon id="arrow-3" class="arrow-head" points="878,125.5 887,130 878,134.5" />
+      <text id="label-3" class="edge-label" x="835" y="112">Triples</text>
+      <text id="label-3b" class="edge-label" x="835" y="148">+ Chunks</text>
+
+      <!-- 4. Embeddings & Graph Builder -> Knowledge Graph + Vector Index -->
+      <path id="path-4" class="dashed-path" d="M 1094 130 L 1130 130 L 1130 255" />
+      <polygon id="arrow-4" class="arrow-head" points="1125.5,255 1130,264 1134.5,255" />
+      <text id="label-4" class="edge-label" x="1194" y="198">Upsert Nodes, Edges</text>
+      <text id="label-4b" class="edge-label" x="1194" y="214">&amp; Embeddings</text>
+
+      <!-- ================= PHASE 2 EDGES ================= -->
+      <!-- 5. User -> Entity Linker & Query Analyzer -->
+      <path id="path-5" class="dashed-path" d="M 176 576 L 240 576" />
+      <polygon id="arrow-5" class="arrow-head" points="240,571.5 249,576 240,580.5" />
+      <text id="label-5" class="edge-label" x="210" y="560">Question</text>
+
+      <!-- 6. Entity Linker -> Knowledge Graph + Vector Index (Hop Traversal + Semantic Search) -->
+      <path id="path-6" class="dashed-path" d="M 432 516 L 1012 392" />
+      <polygon id="arrow-6" class="arrow-head" points="1008,388 1018,390.5 1010,397" />
+      <text id="label-6" class="edge-label" x="678" y="432">Seed Entities + Multi-Hop Traversal + Vector Query</text>
+
+      <!-- 7. Knowledge Graph + Vector Index -> Subgraph & Context Builder -->
+      <path id="path-7" class="dashed-path" d="M 1068 398 L 692 512" />
+      <polygon id="arrow-7" class="arrow-head" points="696,515.5 686,514 693,507" />
+      <text id="label-7" class="edge-label" x="928" y="476">Related Paths + Chunks</text>
+
+      <!-- 8. Subgraph & Context Builder -> LLM -->
+      <path id="path-8" class="dashed-path" d="M 786 576 L 866 576" />
+      <polygon id="arrow-8" class="arrow-head" points="866,571.5 875,576 866,580.5" />
+      <text id="label-8" class="edge-label" x="826" y="558">Graph +</text>
+      <text id="label-8b" class="edge-label" x="826" y="594">Text Prompt</text>
+
+      <!-- 9. LLM -> Final Output -->
+      <path id="path-9" class="dashed-path" d="M 1044 576 L 1118 576" />
+      <polygon id="arrow-9" class="arrow-head" points="1118,571.5 1127,576 1118,580.5" />
+      <text id="label-9" class="edge-label" x="1082" y="560">Answer</text>
+
+      <!-- ================= PHASE 1 NODES ================= -->
+      <!-- Component 1: Input Files -->
+      <g id="node-files" class="node-group" data-step="0" data-info="Input Files: Source PDFs, docs, specs, or reports parsed into clean text with source metadata.">
+        <polygon class="node-box" points="54,68 216,68 196,192 34,192" />
+        <rect class="node-step-pill" x="80" y="80" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="125" y="92">COMPONENT 1</text>
+        <text class="node-title" x="125" y="120">Input Files</text>
+        <text class="node-sub" x="125" y="140">Docs / Specs / Reports</text>
+        <text class="node-sub" x="125" y="158">Extract Clean Text</text>
+      </g>
+
+      <!-- Component 2: Chunking -->
+      <g id="node-chunking" class="node-group" data-step="1" data-info="Chunking: Splits documents into ~400-token chunks with 50-token overlap while retaining chunk_id and source provenance.">
+        <rect class="node-box" x="316" y="68" width="170" height="124" rx="10" />
+        <rect class="node-step-pill" x="356" y="80" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="401" y="92">COMPONENT 2</text>
+        <text class="node-title" x="401" y="118">Chunking</text>
+        <text class="node-sub" x="401" y="138">400-Token Chunks</text>
+        <text class="node-sub" x="401" y="156">+ 50 Overlap + IDs</text>
+      </g>
+
+      <!-- Component 3: Entity & Relation Extractor -->
+      <g id="node-extract" class="node-group" data-step="2" data-info="Entity & Relation Extraction: Extracts entities (people, systems, policies, orgs), relationships (OWNS, DEPENDS_ON, GOVERNED_BY), and community summaries.">
+        <rect class="node-box" x="584" y="68" width="208" height="124" rx="10" />
+        <rect class="node-step-pill" x="643" y="80" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="688" y="92">COMPONENT 3A</text>
+        <text class="node-title" x="688" y="118">Entity &amp; Relation</text>
+        <text class="node-title" x="688" y="136">Extraction</text>
+        <text class="node-sub" x="688" y="156">(Subject → Predicate → Object)</text>
+      </g>
+
+      <!-- Component 3B: Embeddings & Graph Builder -->
+      <g id="node-embed-graph" class="node-group" data-step="3" data-info="Embeddings & Graph Builder: Computes embeddings for chunks/entities/communities and links extracted triples back to source chunk IDs.">
+        <rect class="node-box" x="888" y="68" width="206" height="124" rx="10" />
+        <rect class="node-step-pill" x="946" y="80" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="991" y="92">COMPONENT 3B</text>
+        <text class="node-title" x="991" y="118">Embeddings &amp;</text>
+        <text class="node-title" x="991" y="136">Graph Builder</text>
+        <text class="node-sub" x="991" y="156">Vectors + Graph Provenance</text>
+      </g>
+
+      <!-- ================= PHASE 2 NODES ================= -->
+      <!-- Component 5: User -->
+      <g id="node-user" class="node-group" data-step="4" data-info="User: Submits a relational or multi-hop question (e.g., how teams, services, and policies connect).">
+        <polygon class="node-box" points="50,514 176,514 156,638 30,638" />
+        <rect class="node-step-pill" x="58" y="526" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="103" y="538">COMPONENT 5</text>
+        <text class="node-title" x="103" y="566">User</text>
+        <text class="node-sub" x="103" y="586">Relational /</text>
+        <text class="node-sub" x="103" y="604">Multi-Hop Query</text>
+      </g>
+
+      <!-- Component 6: Entity Linker & Query Planner -->
+      <g id="node-linker" class="node-group" data-step="5" data-info="Entity Linker & Query Planner: Identifies key entities in the user's question, plans 1-to-N graph hops, and prepares semantic vector search.">
+        <rect class="node-box" x="250" y="504" width="196" height="134" rx="10" />
+        <rect class="node-step-pill" x="303" y="516" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="348" y="528">COMPONENT 6</text>
+        <text class="node-title" x="348" y="554">Entity Linker</text>
+        <text class="node-title" x="348" y="572">&amp; Hop Planner</text>
+        <text class="node-sub" x="348" y="594">Map Entities • Hop Depth</text>
+        <text class="node-sub" x="348" y="610">+ Vector Similarity</text>
+      </g>
+
+      <!-- Component 7: Subgraph & Context Builder -->
+      <g id="node-context" class="node-group" data-step="6" data-info="Subgraph & Context Builder: Formats traversed relationship paths, community summaries, and supporting text chunks into structured LLM context.">
+        <rect class="node-box" x="576" y="504" width="210" height="134" rx="10" />
+        <rect class="node-step-pill" x="636" y="516" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="681" y="528">COMPONENT 7</text>
+        <text class="node-title" x="681" y="554">Subgraph &amp;</text>
+        <text class="node-title" x="681" y="572">Context Builder</text>
+        <text class="node-sub" x="681" y="594">Relationship Paths +</text>
+        <text class="node-sub" x="681" y="610">Supporting Chunks</text>
+      </g>
+
+      <!-- Component 8: Large Language Model -->
+      <g id="node-llm" class="node-group" data-step="7" data-info="LLM: Reasons across graph paths and supporting document passages to answer relational and multi-hop questions accurately.">
+        <rect class="node-box" x="876" y="504" width="168" height="134" rx="10" />
+        <rect class="node-step-pill" x="915" y="516" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="960" y="528">COMPONENT 8</text>
+        <text class="node-title" x="960" y="556">LLM</text>
+        <text class="node-sub" x="960" y="576">Multi-Hop Reasoning</text>
+        <text class="node-sub" x="960" y="594">&amp; Grounded Answer</text>
+      </g>
+
+      <!-- Component 9: Final Output -->
+      <g id="node-output" class="node-group" data-step="8" data-info="Final Output: Delivers the synthesized answer with entity/relationship provenance and source citations.">
+        <polygon class="node-box" points="1136,514 1278,514 1258,638 1116,638" />
+        <rect class="node-step-pill" x="1152" y="526" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="1197" y="538">OUTPUT</text>
+        <text class="node-title" x="1197" y="566">Generated</text>
+        <text class="node-title" x="1197" y="584">Answer</text>
+        <text class="node-sub" x="1197" y="604">Graph + Cited</text>
+      </g>
+
+      <!-- Animated Packets Layer -->
+      <g id="packets-layer"></g>
+    </svg>
+
+    <div class="inspector-grid">
+      <div class="panel-card">
+        <div>
+          <div class="stage-badge">
+            <span class="dot"></span>
+            <span id="stage-title">Action 1/9: Input Files → Extract Clean Text</span>
+          </div>
+          <div class="stage-desc" id="stage-description">
+            Source documents (architecture docs, runbooks, org/policy files) are loaded and parsed into clean text with metadata.
+          </div>
+        </div>
+        <div class="io-boxes">
+          <div class="io-box">
+            <div class="io-label in-lbl">Input to Component</div>
+            <div class="io-content" id="stage-input">./docs/platform_arch.pdf, ./docs/ownership.md</div>
+          </div>
+          <div class="io-box">
+            <div class="io-label out-lbl">Output Produced</div>
+            <div class="io-content" id="stage-output">clean_text + {"source": "platform_arch.pdf"}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="comp-header">GraphRAG Components &amp; Flow (Click Any to Inspect)</div>
+        <div class="comp-checklist" id="comp-checklist">
+          <div class="comp-item active-comp" data-idx="0">1. Input Files (Load &amp; Parse)</div>
+          <div class="comp-item" data-idx="1">2. Chunking (Split Text)</div>
+          <div class="comp-item" data-idx="2">3. Entity &amp; Relation Extract</div>
+          <div class="comp-item" data-idx="3">4. Embeddings &amp; Graph Store</div>
+          <div class="comp-item" data-idx="4">5. User (Multi-Hop Query)</div>
+          <div class="comp-item" data-idx="5">6. Linker → Graph + Vector DB</div>
+          <div class="comp-item" data-idx="6">7. Subgraph &amp; Context Builder</div>
+          <div class="comp-item" data-idx="7">8. LLM → Final Output</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span class="legend-item"><span class="swatch" style="background:#38bdf8;"></span>Files &amp; Raw Text</span>
+      <span class="legend-item"><span class="swatch" style="background:#a78bfa;"></span>Chunks, Triples &amp; Subgraphs</span>
+      <span class="legend-item"><span class="swatch" style="background:#fbbf24;"></span>Embeddings &amp; Graph/Vector Index</span>
+      <span class="legend-item"><span class="swatch" style="background:#ff4fa3;"></span>Query &amp; Hop Traversal</span>
+      <span class="legend-item"><span class="swatch" style="background:#34d399;"></span>Structured Context &amp; LLM Answer</span>
+    </div>
+  </div>
+
+  <script>
+    const stages = [
+      {
+        pathId: 'path-1', arrowId: 'arrow-1', labelIds: ['label-1'],
+        activeNodes: ['node-files', 'node-chunking'], compIdx: 0,
+        title: 'Action 1/9: Input Files → Text Extraction',
+        desc: 'Source documents are loaded and parsed into clean plain text with source metadata prior to chunking and graph extraction.',
+        input: 'Raw files: platform_arch.pdf, ownership.md',
+        output: 'clean_text + {"source": "platform_arch.pdf", "page": 3}',
+        color: '#38bdf8', badge: 'TEXT', duration: 1450
+      },
+      {
+        pathId: 'path-2', arrowId: 'arrow-2', labelIds: ['label-2'],
+        activeNodes: ['node-chunking', 'node-extract'], compIdx: 1,
+        title: 'Action 2/9: Chunking → Split into Tracked Chunks',
+        desc: 'Text is divided into ~400-token chunks with a 50-token overlap and unique chunk_ids so extracted entities keep source provenance.',
+        input: 'Extracted text stream',
+        output: 'Chunks (~400 tokens, 50 overlap) with chunk_id',
+        color: '#a78bfa', badge: 'CHUNKS', duration: 1500
+      },
+      {
+        pathId: 'path-3', arrowId: 'arrow-3', labelIds: ['label-3', 'label-3b'],
+        activeNodes: ['node-extract', 'node-embed-graph'], compIdx: 2,
+        title: 'Action 3/9: Entity & Relation Extraction → Triples + Chunks',
+        desc: 'Extracts typed entities and directed relationships (e.g., AuthService -[DEPENDS_ON]-> TokenDB) alongside chunk text.',
+        input: 'Chunk #7: "AuthService depends on TokenDB, maintained by CoreInfra..."',
+        output: 'Triples: (AuthService, DEPENDS_ON, TokenDB), (CoreInfra, MAINTAINS, TokenDB)',
+        color: '#a78bfa', badge: 'TRIPLES', duration: 1650
+      },
+      {
+        pathId: 'path-4', arrowId: 'arrow-4', labelIds: ['label-4', 'label-4b'],
+        activeNodes: ['node-embed-graph', 'node-graph'], compIdx: 3,
+        title: 'Action 4/9: Embeddings & Graph Builder → Store Graph + Vectors',
+        desc: 'Computes embeddings for chunks/entities/communities and persists nodes, edges, and vectors into the Knowledge Graph + Vector Index.',
+        input: 'Entity/relation triples + chunk embeddings + provenance IDs',
+        output: 'Indexed nodes, edges & vectors in Knowledge Graph + Vector Store',
+        color: '#fbbf24', badge: 'KG+VEC', duration: 1700
+      },
+      {
+        pathId: 'path-5', arrowId: 'arrow-5', labelIds: ['label-5'],
+        activeNodes: ['node-user', 'node-linker'], compIdx: 4,
+        title: 'Action 5/9: User → Submits Multi-Hop / Relational Query',
+        desc: 'User asks a question that spans connected entities or multi-step relationships rather than a single isolated paragraph.',
+        input: 'Query: "Which team maintains the database that AuthService depends on?"',
+        output: 'Query forwarded to Entity Linker & Hop Planner',
+        color: '#ff4fa3', badge: 'QUERY', duration: 1450
+      },
+      {
+        pathId: 'path-6', arrowId: 'arrow-6', labelIds: ['label-6'],
+        activeNodes: ['node-linker', 'node-graph'], compIdx: 5,
+        title: 'Action 6/9: Entity Linker → Graph Traversal + Vector Search',
+        desc: 'Links seed entity "AuthService", traverses multi-hop edges (DEPENDS_ON → MAINTAINS), and runs vector search for supporting chunks.',
+        input: 'Seed: AuthService | Hops: 2 | + Semantic vector query',
+        output: '2-hop traversal + vector similarity match in KG & Vector Index',
+        color: '#fbbf24', badge: 'HOP+VEC', duration: 1700
+      },
+      {
+        pathId: 'path-7', arrowId: 'arrow-7', labelIds: ['label-7'],
+        activeNodes: ['node-graph', 'node-context'], compIdx: 6,
+        title: 'Action 7/9: Knowledge Graph + Vectors → Subgraph & Chunks',
+        desc: 'Returns traversed relationship paths, community context, and linked supporting chunks to the Subgraph & Context Builder.',
+        input: '2-hop path & vector match results',
+        output: 'Path: AuthService -[DEPENDS_ON]-> TokenDB <-[MAINTAINS]- CoreInfra + Chunk #7',
+        color: '#a78bfa', badge: 'SUBGRAPH', duration: 1650
+      },
+      {
+        pathId: 'path-8', arrowId: 'arrow-8', labelIds: ['label-8', 'label-8b'],
+        activeNodes: ['node-context', 'node-llm'], compIdx: 6,
+        title: 'Action 8/9: Context Builder → Formats Graph + Chunk Prompt',
+        desc: 'Structures explicit relationship triples, community summaries, and supporting text chunks into a clear prompt for the LLM.',
+        input: 'Traversed subgraph triples + supporting chunks + user query',
+        output: 'Structured Prompt [System + Graph Paths + Evidence Chunks + Query]',
+        color: '#34d399', badge: 'PROMPT', duration: 1650
+      },
+      {
+        pathId: 'path-9', arrowId: 'arrow-9', labelIds: ['label-9'],
+        activeNodes: ['node-llm', 'node-output'], compIdx: 7,
+        title: 'Action 9/9: LLM → Generates Multi-Hop Grounded Response',
+        desc: 'The LLM synthesizes the connected relationship chain and supporting evidence into an accurate, traceable answer.',
+        input: 'Structured Graph + Chunk Prompt',
+        output: '"CoreInfra maintains TokenDB, which AuthService depends on (ownership.md, Chunk #7)."',
+        color: '#34d399', badge: 'ANSWER', duration: 1700
+      }
+    ];
+
+    const packetsLayer = document.getElementById('packets-layer');
+    const stageTitleEl = document.getElementById('stage-title');
+    const stageDescEl = document.getElementById('stage-description');
+    const stageInputEl = document.getElementById('stage-input');
+    const stageOutputEl = document.getElementById('stage-output');
+
+    const toggleBtn = document.getElementById('toggle-play');
+    const stepBtn = document.getElementById('step-stage');
+    const restartBtn = document.getElementById('restart-flow');
+    const jumpImplBtn = document.getElementById('jump-impl');
+    const jumpExecBtn = document.getElementById('jump-exec');
+    const speedSelect = document.getElementById('speed-select');
+    const compItems = document.querySelectorAll('.comp-item');
+
+    let currentStageIndex = 0;
+    let isPlaying = true;
+    let speedMultiplier = 1;
+    let animFrameId = null;
+    let stageStartTime = null;
+    let pausedElapsed = 0;
+    let activePacketGroup = null;
+
+    function clearHighlights() {
+      document.querySelectorAll('.dashed-path').forEach(el => el.classList.remove('active-route'));
+      document.querySelectorAll('.arrow-head').forEach(el => el.classList.remove('active-route'));
+      document.querySelectorAll('.edge-label').forEach(el => el.classList.remove('active-label'));
+      document.querySelectorAll('.node-group').forEach(el => el.classList.remove('active'));
+      compItems.forEach(el => el.classList.remove('active-comp'));
+    }
+
+    function applyStageHighlights(stage, idx) {
+      clearHighlights();
+      const pathEl = document.getElementById(stage.pathId);
+      const arrowEl = document.getElementById(stage.arrowId);
+      if (pathEl) pathEl.classList.add('active-route');
+      if (arrowEl) arrowEl.classList.add('active-route');
+
+      stage.labelIds.forEach(id => {
+        const lbl = document.getElementById(id);
+        if (lbl) lbl.classList.add('active-label');
+      });
+
+      stage.activeNodes.forEach(id => {
+        const node = document.getElementById(id);
+        if (node) node.classList.add('active');
+      });
+
+      const activeChecklistEl = document.querySelector(`.comp-item[data-idx="${stage.compIdx}"]`);
+      if (activeChecklistEl) activeChecklistEl.classList.add('active-comp');
+
+      jumpImplBtn.classList.toggle('active-phase', idx < 4);
+      jumpExecBtn.classList.toggle('active-phase', idx >= 4);
+
+      stageTitleEl.textContent = stage.title;
+      stageDescEl.textContent = stage.desc;
+      stageInputEl.textContent = stage.input;
+      stageOutputEl.textContent = stage.output;
+    }
+
+    function createPacket(stage) {
+      packetsLayer.innerHTML = '';
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('class', 'packet-glow');
+      g.style.color = stage.color;
+
+      const pill = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      pill.setAttribute('x', '-32');
+      pill.setAttribute('y', '-12');
+      pill.setAttribute('width', '64');
+      pill.setAttribute('height', '24');
+      pill.setAttribute('rx', '12');
+      pill.setAttribute('fill', stage.color);
+      pill.setAttribute('stroke', '#ffffff');
+      pill.setAttribute('stroke-width', '1.6');
+
+      const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      txt.setAttribute('class', 'packet-label');
+      txt.textContent = stage.badge;
+
+      g.appendChild(pill);
+      g.appendChild(txt);
+      packetsLayer.appendChild(g);
+      return g;
+    }
+
+    function positionPacketOnPath(packetGroup, pathEl, progress) {
+      const len = pathEl.getTotalLength();
+      const pt = pathEl.getPointAtLength(len * Math.min(Math.max(progress, 0), 1));
+      packetGroup.setAttribute('transform', `translate(${pt.x}, ${pt.y})`);
+    }
+
+    function startStage(index, keepPaused = false) {
+      if (animFrameId) {
+        cancelAnimationFrame(animFrameId);
+        animFrameId = null;
+      }
+      currentStageIndex = ((index % stages.length) + stages.length) % stages.length;
+      const stage = stages[currentStageIndex];
+      applyStageHighlights(stage, currentStageIndex);
+      activePacketGroup = createPacket(stage);
+      const pathEl = document.getElementById(stage.pathId);
+      positionPacketOnPath(activePacketGroup, pathEl, 0);
+      pausedElapsed = 0;
+      stageStartTime = performance.now();
+
+      if (!keepPaused && isPlaying) {
+        animFrameId = requestAnimationFrame(tick);
+      }
+    }
+
+    function tick(now) {
+      if (!isPlaying) return;
+      const stage = stages[currentStageIndex];
+      const pathEl = document.getElementById(stage.pathId);
+      const effectiveDuration = stage.duration / speedMultiplier;
+      const elapsed = pausedElapsed + (now - stageStartTime);
+      const rawProgress = elapsed / effectiveDuration;
+
+      if (rawProgress >= 1) {
+        positionPacketOnPath(activePacketGroup, pathEl, 1);
+        startStage(currentStageIndex + 1, false);
+        return;
+      }
+
+      const eased = rawProgress < 0.5
+        ? 2 * rawProgress * rawProgress
+        : 1 - Math.pow(-2 * rawProgress + 2, 2) / 2;
+
+      positionPacketOnPath(activePacketGroup, pathEl, eased);
+      animFrameId = requestAnimationFrame(tick);
+    }
+
+    toggleBtn.addEventListener('click', () => {
+      if (isPlaying) {
+        isPlaying = false;
+        pausedElapsed += performance.now() - stageStartTime;
+        if (animFrameId) cancelAnimationFrame(animFrameId);
+        toggleBtn.textContent = 'Resume Flow';
+      } else {
+        isPlaying = true;
+        stageStartTime = performance.now();
+        toggleBtn.textContent = 'Pause Flow';
+        animFrameId = requestAnimationFrame(tick);
+      }
+    });
+
+    stepBtn.addEventListener('click', () => startStage(currentStageIndex + 1, !isPlaying));
+    restartBtn.addEventListener('click', () => startStage(0, !isPlaying));
+    jumpImplBtn.addEventListener('click', () => startStage(0, !isPlaying));
+    jumpExecBtn.addEventListener('click', () => startStage(4, !isPlaying));
+
+    speedSelect.addEventListener('change', (e) => {
+      const now = performance.now();
+      if (isPlaying) {
+        pausedElapsed += now - stageStartTime;
+        stageStartTime = now;
+      }
+      speedMultiplier = parseFloat(e.target.value);
+    });
+
+    compItems.forEach(item => {
+      item.addEventListener('click', () => {
+        const idx = parseInt(item.getAttribute('data-idx'), 10);
+        startStage(idx, !isPlaying);
+      });
+    });
+
+    document.querySelectorAll('.node-group').forEach(node => {
+      node.addEventListener('click', () => {
+        const step = parseInt(node.getAttribute('data-step'), 10);
+        if (!isNaN(step) && step < stages.length) {
+          startStage(step, !isPlaying);
+        }
+      });
+      node.addEventListener('mouseenter', () => {
+        const info = node.getAttribute('data-info');
+        if (info) stageDescEl.textContent = info;
+      });
+      node.addEventListener('mouseleave', () => {
+        stageDescEl.textContent = stages[currentStageIndex].desc;
+      });
+    });
+
+    startStage(0, false);
+  </script>
+</body>
+</html>

@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>003 — Agentic RAG: Complete Implementation &amp; Execution Dataflow</title>
+  <style>
+    :root {
+      --bg-deep: #110029;
+      --bg-mid: #23034a;
+      --node-bg: rgba(34, 5, 74, 0.82);
+      --node-border: rgba(216, 180, 254, 0.44);
+      --accent-pink: #ff4fa3;
+      --accent-cyan: #38bdf8;
+      --accent-amber: #fbbf24;
+      --accent-emerald: #34d399;
+      --accent-violet: #a78bfa;
+      --accent-orange: #fb923c;
+      --text-main: #f8fafc;
+      --text-muted: #d8b4fe;
+      --dash-color: rgba(233, 213, 255, 0.36);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--text-main);
+      background:
+        radial-gradient(circle at 12% 12%, rgba(126, 34, 206, 0.44), transparent 45%),
+        radial-gradient(circle at 88% 18%, rgba(236, 72, 153, 0.24), transparent 45%),
+        radial-gradient(circle at 50% 95%, rgba(76, 29, 149, 0.55), transparent 55%),
+        linear-gradient(135deg, var(--bg-deep) 0%, var(--bg-mid) 52%, #160134 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 22px 16px 28px;
+      overflow-x: hidden;
+    }
+
+    header {
+      text-align: center;
+      max-width: 1220px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-size: clamp(1.5rem, 2.9vw, 2.25rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--accent-pink);
+      text-shadow: 0 0 28px rgba(255, 79, 163, 0.35);
+      margin-bottom: 5px;
+    }
+
+    .subtitle {
+      font-size: 0.91rem;
+      color: var(--text-muted);
+      opacity: 0.95;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      margin: 12px 0 15px;
+    }
+
+    button, select {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(216, 180, 254, 0.35);
+      color: var(--text-main);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      backdrop-filter: blur(8px);
+    }
+
+    button:hover, select:hover {
+      background: rgba(255, 79, 163, 0.2);
+      border-color: var(--accent-pink);
+      transform: translateY(-1px);
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, #ec4899, #9333ea);
+      border-color: transparent;
+      box-shadow: 0 4px 18px rgba(236, 72, 153, 0.35);
+    }
+
+    button.phase-btn.active-phase {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent-cyan);
+      color: #bae6fd;
+    }
+
+    select option {
+      background: #1c023d;
+      color: var(--text-main);
+    }
+
+    .canvas-shell {
+      width: 100%;
+      max-width: 1360px;
+      background: rgba(15, 2, 36, 0.64);
+      border: 1px solid rgba(216, 180, 254, 0.22);
+      border-radius: 22px;
+      padding: 15px 16px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+    }
+
+    svg#rag-diagram {
+      width: 100%;
+      height: auto;
+      display: block;
+      user-select: none;
+    }
+
+    .lane-bg {
+      fill: rgba(255, 255, 255, 0.024);
+      stroke: rgba(216, 180, 254, 0.16);
+      stroke-width: 1.2;
+      rx: 14;
+      ry: 14;
+    }
+
+    .lane-title {
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .dashed-path {
+      fill: none;
+      stroke: var(--dash-color);
+      stroke-width: 2.1;
+      stroke-dasharray: 6 6;
+      stroke-linecap: round;
+      transition: stroke 0.25s ease, stroke-width 0.25s ease;
+    }
+
+    .dashed-path.active-route {
+      stroke: #ff4fa3;
+      stroke-width: 3;
+      filter: drop-shadow(0 0 6px rgba(255, 79, 163, 0.65));
+    }
+
+    .arrow-head {
+      fill: var(--dash-color);
+      transition: fill 0.25s ease;
+    }
+
+    .arrow-head.active-route {
+      fill: #ff4fa3;
+    }
+
+    .node-box {
+      fill: var(--node-bg);
+      stroke: var(--node-border);
+      stroke-width: 1.7;
+      stroke-dasharray: 6 4;
+      transition: all 0.25s ease;
+    }
+
+    .node-group {
+      cursor: pointer;
+    }
+
+    .node-group:hover .node-box,
+    .node-group.active .node-box {
+      fill: rgba(65, 10, 134, 0.94);
+      stroke: var(--accent-pink);
+      stroke-width: 2.5;
+      stroke-dasharray: none;
+      filter: drop-shadow(0 0 18px rgba(255, 79, 163, 0.42));
+    }
+
+    .node-step-pill {
+      fill: rgba(255, 255, 255, 0.1);
+      stroke: rgba(216, 180, 254, 0.35);
+      stroke-width: 1;
+    }
+
+    .node-step-txt {
+      fill: #f9a8d4;
+      font-size: 9px;
+      font-weight: 800;
+      text-anchor: middle;
+      letter-spacing: 0.04em;
+    }
+
+    .node-title {
+      fill: var(--text-main);
+      font-size: 13.4px;
+      font-weight: 700;
+      text-anchor: middle;
+    }
+
+    .node-sub {
+      fill: #d8b4fe;
+      font-size: 10px;
+      font-weight: 500;
+      text-anchor: middle;
+    }
+
+    .edge-label {
+      fill: #f3e8ff;
+      font-size: 11px;
+      font-weight: 600;
+      text-anchor: middle;
+      transition: fill 0.25s ease;
+    }
+
+    .edge-label.active-label {
+      fill: #ff85c0;
+      font-weight: 700;
+    }
+
+    .packet-glow {
+      filter: drop-shadow(0 0 9px currentColor);
+    }
+
+    .packet-label {
+      font-size: 8.8px;
+      font-weight: 800;
+      fill: #ffffff;
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    }
+
+    /* Inspector Panel */
+    .inspector-grid {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 900px) {
+      .inspector-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel-card {
+      padding: 13px 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(216, 180, 254, 0.18);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .stage-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 0.94rem;
+      color: #f9a8d4;
+      margin-bottom: 6px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent-pink);
+      box-shadow: 0 0 10px var(--accent-pink);
+      animation: pulseDot 1.3s infinite ease-in-out;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.6; }
+    }
+
+    .stage-desc {
+      color: #ede9fe;
+      font-size: 0.87rem;
+      line-height: 1.48;
+      margin-bottom: 10px;
+    }
+
+    .io-boxes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 600px) {
+      .io-boxes {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .io-box {
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: rgba(11, 1, 26, 0.72);
+      border: 1px solid rgba(167, 139, 250, 0.24);
+    }
+
+    .io-label {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 4px;
+    }
+
+    .io-label.in-lbl { color: #38bdf8; }
+    .io-label.out-lbl { color: #34d399; }
+
+    .io-content {
+      font-family: 'Fira Code', 'Cascadia Code', Consolas, monospace;
+      font-size: 0.75rem;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      line-height: 1.4;
+    }
+
+    .comp-header {
+      font-size: 0.8rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #fbbf24;
+      margin-bottom: 8px;
+    }
+
+    .comp-checklist {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      font-size: 0.77rem;
+    }
+
+    .comp-item {
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      color: #cbd5e1;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .comp-item:hover {
+      border-color: rgba(255, 79, 163, 0.5);
+    }
+
+    .comp-item.active-comp {
+      background: rgba(255, 79, 163, 0.18);
+      border-color: var(--accent-pink);
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    .legend {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 15px;
+      font-size: 0.77rem;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>003 — Agentic RAG: Implementation &amp; Execution Dataflow</h1>
+    <p class="subtitle">Autonomous Planning, Tool / Vector / Memory Routing, Self-Reflection &amp; Iterative Grounded Synthesis</p>
+  </header>
+
+  <div class="controls">
+    <button id="toggle-play" class="primary">Pause Flow</button>
+    <button id="step-stage">Next Action</button>
+    <button id="restart-flow">Restart</button>
+    <button id="jump-impl" class="phase-btn">Jump: 1. Implementation (Indexing)</button>
+    <button id="jump-exec" class="phase-btn">Jump: 2. Execution (Agent Loop)</button>
+    <select id="speed-select" aria-label="Animation Speed">
+      <option value="0.65">Speed: 0.65x</option>
+      <option value="1" selected>Speed: 1.0x</option>
+      <option value="1.6">Speed: 1.6x</option>
+    </select>
+  </div>
+
+  <div class="canvas-shell">
+    <svg id="rag-diagram" viewBox="0 0 1320 760" role="img" aria-label="Agentic RAG Implementation and Execution Architecture Diagram">
+      <!-- PHASE 1 SWIMLANE: IMPLEMENTATION (DATA PREPARATION & STORAGE) -->
+      <rect class="lane-bg" x="16" y="14" width="1288" height="222" />
+      <text class="lane-title" x="34" y="37" fill="#38bdf8">1. Implementation Pipeline (Offline Data Preparation, Indexing &amp; Tool/Memory Setup)</text>
+
+      <!-- PHASE 2 SWIMLANE: EXECUTION (AGENTIC REASONING, TOOL CALLING, REFLECTION & ANSWER) -->
+      <rect class="lane-bg" x="16" y="438" width="1288" height="304" />
+      <text class="lane-title" x="34" y="461" fill="#ff4fa3">2. Execution Pipeline (Plan → Route Vector/Tools/Memory → Observe → Self-Reflect &amp; Refine → Answer)</text>
+
+      <!-- CENTRAL KNOWLEDGE & VECTOR STORE (CONNECTS BOTH PIPELINES) -->
+      <g id="node-store" class="node-group" data-step="2" data-info="Vector Store / Knowledge Index: Stores chunk vectors, text, and metadata (doc_type, date, department) for filtered or multi-query agentic retrieval.">
+        <path class="node-box" d="M 995 288 L 995 376 A 125 18 0 0 0 1245 376 L 1245 288" />
+        <ellipse class="node-box" cx="1120" cy="288" rx="125" ry="18" />
+        <rect class="node-step-pill" x="1075" y="310" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="1120" y="322">COMPONENT 4</text>
+        <text class="node-title" x="1120" y="343">Vector Storage</text>
+        <text class="node-sub" x="1120" y="361">Vectors + Text + Metadata</text>
+        <text class="node-sub" x="1120" y="377">(Hybrid / Filtered Index)</text>
+      </g>
+
+      <!-- ================= PHASE 1 EDGES ================= -->
+      <!-- 1. Input Files -> Chunking -->
+      <path id="path-1" class="dashed-path" d="M 232 130 L 352 130" />
+      <polygon id="arrow-1" class="arrow-head" points="352,125.5 361,130 352,134.5" />
+      <text id="label-1" class="edge-label" x="294" y="115">Raw Text</text>
+
+      <!-- 2. Chunking -> Embeddings -->
+      <path id="path-2" class="dashed-path" d="M 582 130 L 702 130" />
+      <polygon id="arrow-2" class="arrow-head" points="702,125.5 711,130 702,134.5" />
+      <text id="label-2" class="edge-label" x="644" y="115">Text Chunks</text>
+      <text id="label-2b" class="edge-label" x="644" y="147">+ Metadata</text>
+
+      <!-- 3. Embeddings -> Vector Storage -->
+      <path id="path-3" class="dashed-path" d="M 922 130 L 1120 130 L 1120 261" />
+      <polygon id="arrow-3" class="arrow-head" points="1115.5,261 1120,270 1124.5,261" />
+      <text id="label-3" class="edge-label" x="1020" y="115">Vectors [1536-d]</text>
+      <text id="label-3b" class="edge-label" x="1186" y="205">Store / Upsert</text>
+
+      <!-- ================= PHASE 2 EDGES ================= -->
+      <!-- 4. User -> Agent Planner & Router -->
+      <path id="path-4" class="dashed-path" d="M 168 564 L 222 564" />
+      <polygon id="arrow-4" class="arrow-head" points="222,559.5 231,564 222,568.5" />
+      <text id="label-4" class="edge-label" x="198" y="548">Goal / Query</text>
+
+      <!-- 5. Agent Planner -> Vector Storage (Sub-Query / Filtered Search) -->
+      <path id="path-5" class="dashed-path" d="M 412 510 L 1005 384" />
+      <polygon id="arrow-5" class="arrow-head" points="1001,380 1011,382.5 1003,389" />
+      <text id="label-5" class="edge-label" x="690" y="432">Decomposed Sub-Query / Metadata Search</text>
+
+      <!-- 6. Agent Planner -> External Tools / APIs / SQL / Web -->
+      <path id="path-6" class="dashed-path" d="M 326 624 L 326 654" />
+      <polygon id="arrow-6" class="arrow-head" points="321.5,654 326,663 330.5,654" />
+      <text id="label-6" class="edge-label" x="252" y="647">Tool / API Call</text>
+
+      <!-- 7. Vector Storage & Tools -> Evidence & Reflector -->
+      <path id="path-7" class="dashed-path" d="M 1030 398 L 665 512" />
+      <polygon id="arrow-7" class="arrow-head" points="669,515.5 659,514 666,507" />
+      <text id="label-7" class="edge-label" x="905" y="474">Retrieved Chunks</text>
+
+      <!-- 7b. Tools -> Evidence & Reflector -->
+      <path id="path-7b" class="dashed-path" d="M 434 688 L 566 608" />
+      <polygon id="arrow-7b" class="arrow-head" points="561,605.5 571,605 566,613" />
+      <text id="label-7b" class="edge-label" x="486" y="662">Tool Results</text>
+
+      <!-- 8. Self-Reflection Loop: Evidence & Reflector -> Agent Planner (Re-plan / Refine if incomplete) -->
+      <path id="path-8" class="dashed-path" d="M 566 530 L 432 530" />
+      <polygon id="arrow-8" class="arrow-head" points="432,525.5 423,530 432,534.5" />
+      <text id="label-8" class="edge-label" x="495" y="516">Gaps Found → Re-Plan</text>
+
+      <!-- 9. Evidence & Reflector -> Grounded LLM Synthesizer -->
+      <path id="path-9" class="dashed-path" d="M 764 564 L 836 564" />
+      <polygon id="arrow-9" class="arrow-head" points="836,559.5 845,564 836,568.5" />
+      <text id="label-9" class="edge-label" x="802" y="546">Verified</text>
+      <text id="label-9b" class="edge-label" x="802" y="582">Evidence</text>
+
+      <!-- 10. Grounded LLM Synthesizer -> Final Output -->
+      <path id="path-10" class="dashed-path" d="M 1018 564 L 1086 564" />
+      <polygon id="arrow-10" class="arrow-head" points="1086,559.5 1095,564 1086,568.5" />
+      <text id="label-10" class="edge-label" x="1053" y="548">Answer</text>
+
+      <!-- 11. Agent Loop / Synthesizer -> Episodic & Working Memory -->
+      <path id="path-11" class="dashed-path" d="M 928 626 L 928 724 L 666 724 L 666 636" />
+      <polygon id="arrow-11" class="arrow-head" points="661.5,636 666,627 670.5,636" />
+      <text id="label-11" class="edge-label" x="800" y="716">Log Steps, Tool Outcomes &amp; Final State to Memory</text>
+
+      <!-- ================= PHASE 1 NODES ================= -->
+      <!-- Component 1: Input Files -->
+      <g id="node-files" class="node-group" data-step="0" data-info="Input Files: Source PDFs, docs, policies, and structured datasets parsed into clean text + metadata.">
+        <polygon class="node-box" points="58,66 242,66 218,194 34,194" />
+        <rect class="node-step-pill" x="93" y="78" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="138" y="90">COMPONENT 1</text>
+        <text class="node-title" x="138" y="118">Input Files</text>
+        <text class="node-sub" x="138" y="138">Docs / Policies / Data</text>
+        <text class="node-sub" x="138" y="156">Extract Clean Text</text>
+      </g>
+
+      <!-- Component 2: Chunking -->
+      <g id="node-chunking" class="node-group" data-step="1" data-info="Chunking: Splits documents into semantic chunks (~400 tokens, 50 overlap) enriched with filterable metadata.">
+        <rect class="node-box" x="362" y="66" width="220" height="128" rx="10" />
+        <rect class="node-step-pill" x="427" y="78" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="472" y="90">COMPONENT 2</text>
+        <text class="node-title" x="472" y="118">Chunking</text>
+        <text class="node-sub" x="472" y="138">400-Token Chunks + Overlap</text>
+        <text class="node-sub" x="472" y="156">Rich Filter Metadata</text>
+      </g>
+
+      <!-- Component 3: Embeddings -->
+      <g id="node-embeddings" class="node-group" data-step="2" data-info="Embeddings: Generates dense vector embeddings for each chunk so the agent can run semantic & metadata-filtered retrieval.">
+        <rect class="node-box" x="703" y="66" width="219" height="128" rx="10" />
+        <rect class="node-step-pill" x="767" y="78" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="812" y="90">COMPONENT 3</text>
+        <text class="node-title" x="812" y="118">Embeddings</text>
+        <text class="node-sub" x="812" y="138">Text → Numeric Vector</text>
+        <text class="node-sub" x="812" y="156">[0.021, -0.44, ... 1536-d]</text>
+      </g>
+
+      <!-- ================= PHASE 2 NODES ================= -->
+      <!-- Component 5: User -->
+      <g id="node-user" class="node-group" data-step="3" data-info="User: Submits a multi-part or analytical goal requiring retrieval, tool calls, or verification across sources.">
+        <polygon class="node-box" points="44,502 180,502 160,626 24,626" />
+        <rect class="node-step-pill" x="57" y="514" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="102" y="526">COMPONENT 5</text>
+        <text class="node-title" x="102" y="554">User</text>
+        <text class="node-sub" x="102" y="574">Complex Goal /</text>
+        <text class="node-sub" x="102" y="592">Multi-Hop Query</text>
+      </g>
+
+      <!-- Component 6: Agent Planner & Router -->
+      <g id="node-planner" class="node-group" data-step="4" data-info="Agent Planner & Router: Breaks complex questions into sub-queries, checks memory, and decides whether to call Vector Search, External Tools/APIs, or both.">
+        <rect class="node-box" x="232" y="492" width="190" height="132" rx="10" />
+        <rect class="node-step-pill" x="282" y="504" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="327" y="516">COMPONENT 6</text>
+        <text class="node-title" x="327" y="542">Agent Planner</text>
+        <text class="node-title" x="327" y="560">&amp; Tool Router</text>
+        <text class="node-sub" x="327" y="582">Decompose • Route DB/Tools</text>
+        <text class="node-sub" x="327" y="598">Re-Plan on Missing Info</text>
+      </g>
+
+      <!-- Component 7: External Tools & APIs -->
+      <g id="node-tools" class="node-group" data-step="5" data-info="External Tools & APIs: Executes live APIs, SQL/database queries, calculators, code/MCP tools, or web search when static docs are not enough.">
+        <rect class="node-box" x="224" y="664" width="208" height="62" rx="10" />
+        <rect class="node-step-pill" x="283" y="669" width="90" height="14" rx="7" />
+        <text class="node-step-txt" x="328" y="679" style="font-size:8px;">TOOLS &amp; APIS</text>
+        <text class="node-title" x="328" y="698" style="font-size:12.4px;">SQL / REST / MCP / Search</text>
+        <text class="node-sub" x="328" y="714" style="font-size:9.6px;">Live Data &amp; Deterministic Actions</text>
+      </g>
+
+      <!-- Component 8: Evidence & Self-Reflection -->
+      <g id="node-reflect" class="node-group" data-step="6" data-info="Evidence & Self-Reflection: Evaluates retrieved chunks and tool outputs for relevance, completeness, and contradictions—triggering another retrieval/tool loop if needed.">
+        <rect class="node-box" x="568" y="492" width="196" height="134" rx="10" />
+        <rect class="node-step-pill" x="621" y="504" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="666" y="516">COMPONENT 7</text>
+        <text class="node-title" x="666" y="542">Evidence &amp;</text>
+        <text class="node-title" x="666" y="560">Self-Reflection</text>
+        <text class="node-sub" x="666" y="582">Grade Relevance • Check Gaps</text>
+        <text class="node-sub" x="666" y="598">Loop or Pass to Synthesis</text>
+      </g>
+
+      <!-- Component 9: Grounded LLM Synthesizer -->
+      <g id="node-llm" class="node-group" data-step="8" data-info="Grounded LLM Synthesizer: Combines verified RAG chunks, tool results, and memory to produce a well-cited, accurate final answer.">
+        <rect class="node-box" x="846" y="492" width="172" height="134" rx="10" />
+        <rect class="node-step-pill" x="887" y="504" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="932" y="516">COMPONENT 8</text>
+        <text class="node-title" x="932" y="542">LLM</text>
+        <text class="node-title" x="932" y="560">Synthesizer</text>
+        <text class="node-sub" x="932" y="582">Multi-Source Grounding</text>
+        <text class="node-sub" x="932" y="598">&amp; Citation Output</text>
+      </g>
+
+      <!-- Component 10: Final Output -->
+      <g id="node-output" class="node-group" data-step="9" data-info="Final Output: Delivers the verified, grounded response (with citations and action summary) to the user.">
+        <polygon class="node-box" points="1102,502 1244,502 1224,626 1082,626" />
+        <rect class="node-step-pill" x="1118" y="514" width="90" height="17" rx="8.5" />
+        <text class="node-step-txt" x="1163" y="526">OUTPUT</text>
+        <text class="node-title" x="1163" y="554">Generated</text>
+        <text class="node-title" x="1163" y="572">Answer</text>
+        <text class="node-sub" x="1163" y="592">Verified + Cited</text>
+      </g>
+
+      <!-- Animated Packets Layer -->
+      <g id="packets-layer"></g>
+    </svg>
+
+    <div class="inspector-grid">
+      <div class="panel-card">
+        <div>
+          <div class="stage-badge">
+            <span class="dot"></span>
+            <span id="stage-title">Action 1/11: Input Files → Extract Clean Text</span>
+          </div>
+          <div class="stage-desc" id="stage-description">
+            Raw source documents (PDFs, policies, product specs, datasets) are loaded and parsed into clean text with structured metadata.
+          </div>
+        </div>
+        <div class="io-boxes">
+          <div class="io-box">
+            <div class="io-label in-lbl">Input to Component</div>
+            <div class="io-content" id="stage-input">./docs/compliance_2026.pdf, ./specs/api_v3.md</div>
+          </div>
+          <div class="io-box">
+            <div class="io-label out-lbl">Output Produced</div>
+            <div class="io-content" id="stage-output">clean_text + {"doc": "compliance_2026.pdf", "year": 2026}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="comp-header">Agentic RAG Components &amp; Loop (Click Any to Inspect)</div>
+        <div class="comp-checklist" id="comp-checklist">
+          <div class="comp-item active-comp" data-idx="0">1. Input Files (Load &amp; Parse)</div>
+          <div class="comp-item" data-idx="1">2. Chunking &amp; Metadata</div>
+          <div class="comp-item" data-idx="2">3. Embeddings → Vector DB</div>
+          <div class="comp-item" data-idx="3">4. User Goal / Query</div>
+          <div class="comp-item" data-idx="4">5. Planner → Vector Search</div>
+          <div class="comp-item" data-idx="5">6. Planner → Tools / APIs</div>
+          <div class="comp-item" data-idx="7">7. Reflection → Re-Plan Loop</div>
+          <div class="comp-item" data-idx="8">8. Reflector → LLM → Output</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span class="legend-item"><span class="swatch" style="background:#38bdf8;"></span>Files &amp; Raw Text</span>
+      <span class="legend-item"><span class="swatch" style="background:#a78bfa;"></span>Chunks &amp; Retrieved Evidence</span>
+      <span class="legend-item"><span class="swatch" style="background:#fbbf24;"></span>Vectors &amp; Sub-Query Search</span>
+      <span class="legend-item"><span class="swatch" style="background:#ff4fa3;"></span>Goal, Planning &amp; Re-Plan Loop</span>
+      <span class="legend-item"><span class="swatch" style="background:#fb923c;"></span>Tools / APIs &amp; Step Memory</span>
+      <span class="legend-item"><span class="swatch" style="background:#34d399;"></span>Verified Evidence &amp; Answer</span>
+    </div>
+  </div>
+
+  <script>
+    const stages = [
+      {
+        pathId: 'path-1', arrowId: 'arrow-1', labelIds: ['label-1'],
+        activeNodes: ['node-files', 'node-chunking'], compIdx: 0,
+        title: 'Action 1/11: Input Files → Text Extraction',
+        desc: 'Source documents and knowledge files are parsed into clean text with rich metadata for downstream agentic filtering.',
+        input: 'Raw files: compliance_2026.pdf, api_v3.md',
+        output: 'clean_text + {"doc": "compliance_2026.pdf", "year": 2026}',
+        color: '#38bdf8', badge: 'TEXT', duration: 1400
+      },
+      {
+        pathId: 'path-2', arrowId: 'arrow-2', labelIds: ['label-2', 'label-2b'],
+        activeNodes: ['node-chunking', 'node-embeddings'], compIdx: 1,
+        title: 'Action 2/11: Chunking → Semantic Splits + Metadata',
+        desc: 'Documents are split into ~400-token chunks with a 50-token overlap and tagged with metadata so the agent can run targeted searches.',
+        input: 'Extracted text + source attributes',
+        output: 'Chunks (~400 tokens, 50 overlap) + filterable tags',
+        color: '#a78bfa', badge: 'CHUNKS', duration: 1450
+      },
+      {
+        pathId: 'path-3', arrowId: 'arrow-3', labelIds: ['label-3', 'label-3b'],
+        activeNodes: ['node-embeddings', 'node-store'], compIdx: 2,
+        title: 'Action 3/11: Embeddings → Vector Storage (Upsert)',
+        desc: 'Each chunk is embedded into a dense vector and stored in Vector Storage with text and metadata for similarity + filter queries.',
+        input: 'Chunk + metadata tags',
+        output: 'Stored record: {id, vector: [0.021, -0.44, ...], text, meta}',
+        color: '#fbbf24', badge: 'VEC+DB', duration: 1600
+      },
+      {
+        pathId: 'path-4', arrowId: 'arrow-4', labelIds: ['label-4'],
+        activeNodes: ['node-user', 'node-planner'], compIdx: 3,
+        title: 'Action 4/11: User → Submits Multi-Hop Goal / Query',
+        desc: 'User submits a task or question that may require decomposing into sub-queries, checking policies, and fetching live tool data.',
+        input: 'User goal: "Check 2026 data retention rules & current queue count"',
+        output: 'Goal handed to Agent Planner & Tool Router',
+        color: '#ff4fa3', badge: 'GOAL', duration: 1400
+      },
+      {
+        pathId: 'path-5', arrowId: 'arrow-5', labelIds: ['label-5'],
+        activeNodes: ['node-planner', 'node-store'], compIdx: 4,
+        title: 'Action 5/11: Agent Planner → Decomposed Vector Search',
+        desc: 'The planner generates focused sub-queries (with optional metadata filters) and queries Vector Storage for relevant policy chunks.',
+        input: 'Sub-query: "data retention rules" + filter {year: 2026}',
+        output: 'Query vector search in Vector Storage',
+        color: '#fbbf24', badge: 'VEC QRY', duration: 1550
+      },
+      {
+        pathId: 'path-6', arrowId: 'arrow-6', labelIds: ['label-6'],
+        activeNodes: ['node-planner', 'node-tools'], compIdx: 5,
+        title: 'Action 6/11: Agent Planner → Invokes External Tool / API',
+        desc: 'When static documents cannot answer live or operational facts, the agent invokes SQL, REST APIs, MCP tools, or web search.',
+        input: 'Tool call: get_queue_metrics(env="prod")',
+        output: 'Tool execution against live external system',
+        color: '#fb923c', badge: 'TOOL', duration: 1500
+      },
+      {
+        pathId: 'path-7', arrowId: 'arrow-7', labelIds: ['label-7'],
+        activeNodes: ['node-store', 'node-reflect'], compIdx: 5,
+        title: 'Action 7/11: Vector Storage → Returns Retrieved Chunks',
+        desc: 'Vector Storage returns Top-K matching chunks and scores to the Evidence & Self-Reflection stage for quality grading.',
+        input: 'Sub-query vector match',
+        output: 'Retrieved chunks: [Retention Policy §4.2 (0.94), ...]',
+        color: '#a78bfa', badge: 'CHUNKS', duration: 1500
+      },
+      {
+        pathId: 'path-7b', arrowId: 'arrow-7b', labelIds: ['label-7b'],
+        activeNodes: ['node-tools', 'node-reflect'], compIdx: 5,
+        title: 'Action 7b/11: External Tool → Returns Live Tool Result',
+        desc: 'External tool returns real-time structured output (e.g., live queue count or API payload) to be combined with document evidence.',
+        input: 'get_queue_metrics(env="prod")',
+        output: 'Tool result: {"pending_jobs": 14, "oldest_age_sec": 22}',
+        color: '#fb923c', badge: 'TOOL OUT', duration: 1500
+      },
+      {
+        pathId: 'path-8', arrowId: 'arrow-8', labelIds: ['label-8'],
+        activeNodes: ['node-reflect', 'node-planner'], compIdx: 6,
+        title: 'Action 8/11: Self-Reflection → Detects Gaps & Re-Plans',
+        desc: 'Reflector grades whether evidence is complete and grounded; if a sub-question or exception is missing, it loops back to re-plan.',
+        input: 'Graded evidence + original user goal',
+        output: 'Gap check: if missing exception clause → refined sub-query / re-plan',
+        color: '#ff4fa3', badge: 'RE-PLAN', duration: 1650
+      },
+      {
+        pathId: 'path-9', arrowId: 'arrow-9', labelIds: ['label-9', 'label-9b'],
+        activeNodes: ['node-reflect', 'node-llm'], compIdx: 7,
+        title: 'Action 9/11: Verified Evidence → Grounded LLM Synthesizer',
+        desc: 'Once evidence passes reflection, verified chunks, tool results, and memory state are passed to the LLM Synthesizer.',
+        input: 'Verified policy chunks + tool output + memory context',
+        output: 'Grounded synthesis prompt with citations',
+        color: '#34d399', badge: 'EVIDENCE', duration: 1550
+      },
+      {
+        pathId: 'path-10', arrowId: 'arrow-10', labelIds: ['label-10'],
+        activeNodes: ['node-llm', 'node-output'], compIdx: 7,
+        title: 'Action 10/11: LLM Synthesizer → Final Grounded Answer',
+        desc: 'The LLM generates a clear, accurate response grounded in verified document passages and live tool outputs.',
+        input: 'Grounded synthesis prompt',
+        output: '"2026 retention is 90 days (compliance_2026.pdf §4.2); prod queue has 14 jobs."',
+        color: '#34d399', badge: 'ANSWER', duration: 1600
+      },
+      {
+        pathId: 'path-11', arrowId: 'arrow-11', labelIds: ['label-11'],
+        activeNodes: ['node-llm', 'node-reflect'], compIdx: 7,
+        title: 'Action 11/11: Persist Trajectory & State to Memory',
+        desc: 'Records sub-queries, tool calls, reflection checks, and the final answer into memory for future turns and auditability.',
+        input: 'Execution trace + tool results + final answer',
+        output: 'Episodic/working memory updated for session',
+        color: '#fb923c', badge: 'MEM LOG', duration: 1650
+      }
+    ];
+
+    const packetsLayer = document.getElementById('packets-layer');
+    const stageTitleEl = document.getElementById('stage-title');
+    const stageDescEl = document.getElementById('stage-description');
+    const stageInputEl = document.getElementById('stage-input');
+    const stageOutputEl = document.getElementById('stage-output');
+
+    const toggleBtn = document.getElementById('toggle-play');
+    const stepBtn = document.getElementById('step-stage');
+    const restartBtn = document.getElementById('restart-flow');
+    const jumpImplBtn = document.getElementById('jump-impl');
+    const jumpExecBtn = document.getElementById('jump-exec');
+    const speedSelect = document.getElementById('speed-select');
+    const compItems = document.querySelectorAll('.comp-item');
+
+    let currentStageIndex = 0;
+    let isPlaying = true;
+    let speedMultiplier = 1;
+    let animFrameId = null;
+    let stageStartTime = null;
+    let pausedElapsed = 0;
+    let activePacketGroup = null;
+
+    function clearHighlights() {
+      document.querySelectorAll('.dashed-path').forEach(el => el.classList.remove('active-route'));
+      document.querySelectorAll('.arrow-head').forEach(el => el.classList.remove('active-route'));
+      document.querySelectorAll('.edge-label').forEach(el => el.classList.remove('active-label'));
+      document.querySelectorAll('.node-group').forEach(el => el.classList.remove('active'));
+      compItems.forEach(el => el.classList.remove('active-comp'));
+    }
+
+    function applyStageHighlights(stage, idx) {
+      clearHighlights();
+      const pathEl = document.getElementById(stage.pathId);
+      const arrowEl = document.getElementById(stage.arrowId);
+      if (pathEl) pathEl.classList.add('active-route');
+      if (arrowEl) arrowEl.classList.add('active-route');
+
+      stage.labelIds.forEach(id => {
+        const lbl = document.getElementById(id);
+        if (lbl) lbl.classList.add('active-label');
+      });
+
+      stage.activeNodes.forEach(id => {
+        const node = document.getElementById(id);
+        if (node) node.classList.add('active');
+      });
+
+      const activeChecklistEl = document.querySelector(`.comp-item[data-idx="${stage.compIdx}"]`);
+      if (activeChecklistEl) activeChecklistEl.classList.add('active-comp');
+
+      jumpImplBtn.classList.toggle('active-phase', idx < 3);
+      jumpExecBtn.classList.toggle('active-phase', idx >= 3);
+
+      stageTitleEl.textContent = stage.title;
+      stageDescEl.textContent = stage.desc;
+      stageInputEl.textContent = stage.input;
+      stageOutputEl.textContent = stage.output;
+    }
+
+    function createPacket(stage) {
+      packetsLayer.innerHTML = '';
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('class', 'packet-glow');
+      g.style.color = stage.color;
+
+      const pill = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      pill.setAttribute('x', '-32');
+      pill.setAttribute('y', '-12');
+      pill.setAttribute('width', '64');
+      pill.setAttribute('height', '24');
+      pill.setAttribute('rx', '12');
+      pill.setAttribute('fill', stage.color);
+      pill.setAttribute('stroke', '#ffffff');
+      pill.setAttribute('stroke-width', '1.6');
+
+      const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      txt.setAttribute('class', 'packet-label');
+      txt.textContent = stage.badge;
+
+      g.appendChild(pill);
+      g.appendChild(txt);
+      packetsLayer.appendChild(g);
+      return g;
+    }
+
+    function positionPacketOnPath(packetGroup, pathEl, progress) {
+      const len = pathEl.getTotalLength();
+      const pt = pathEl.getPointAtLength(len * Math.min(Math.max(progress, 0), 1));
+      packetGroup.setAttribute('transform', `translate(${pt.x}, ${pt.y})`);
+    }
+
+    function startStage(index, keepPaused = false) {
+      if (animFrameId) {
+        cancelAnimationFrame(animFrameId);
+        animFrameId = null;
+      }
+      currentStageIndex = ((index % stages.length) + stages.length) % stages.length;
+      const stage = stages[currentStageIndex];
+      applyStageHighlights(stage, currentStageIndex);
+      activePacketGroup = createPacket(stage);
+      const pathEl = document.getElementById(stage.pathId);
+      positionPacketOnPath(activePacketGroup, pathEl, 0);
+      pausedElapsed = 0;
+      stageStartTime = performance.now();
+
+      if (!keepPaused && isPlaying) {
+        animFrameId = requestAnimationFrame(tick);
+      }
+    }
+
+    function tick(now) {
+      if (!isPlaying) return;
+      const stage = stages[currentStageIndex];
+      const pathEl = document.getElementById(stage.pathId);
+      const effectiveDuration = stage.duration / speedMultiplier;
+      const elapsed = pausedElapsed + (now - stageStartTime);
+      const rawProgress = elapsed / effectiveDuration;
+
+      if (rawProgress >= 1) {
+        positionPacketOnPath(activePacketGroup, pathEl, 1);
+        startStage(currentStageIndex + 1, false);
+        return;
+      }
+
+      const eased = rawProgress < 0.5
+        ? 2 * rawProgress * rawProgress
+        : 1 - Math.pow(-2 * rawProgress + 2, 2) / 2;
+
+      positionPacketOnPath(activePacketGroup, pathEl, eased);
+      animFrameId = requestAnimationFrame(tick);
+    }
+
+    toggleBtn.addEventListener('click', () => {
+      if (isPlaying) {
+        isPlaying = false;
+        pausedElapsed += performance.now() - stageStartTime;
+        if (animFrameId) cancelAnimationFrame(animFrameId);
+        toggleBtn.textContent = 'Resume Flow';
+      } else {
+        isPlaying = true;
+        stageStartTime = performance.now();
+        toggleBtn.textContent = 'Pause Flow';
+        animFrameId = requestAnimationFrame(tick);
+      }
+    });
+
+    stepBtn.addEventListener('click', () => startStage(currentStageIndex + 1, !isPlaying));
+    restartBtn.addEventListener('click', () => startStage(0, !isPlaying));
+    jumpImplBtn.addEventListener('click', () => startStage(0, !isPlaying));
+    jumpExecBtn.addEventListener('click', () => startStage(3, !isPlaying));
+
+    speedSelect.addEventListener('change', (e) => {
+      const now = performance.now();
+      if (isPlaying) {
+        pausedElapsed += now - stageStartTime;
+        stageStartTime = now;
+      }
+      speedMultiplier = parseFloat(e.target.value);
+    });
+
+    compItems.forEach(item => {
+      item.addEventListener('click', () => {
+        const idx = parseInt(item.getAttribute('data-idx'), 10);
+        startStage(idx, !isPlaying);
+      });
+    });
+
+    document.querySelectorAll('.node-group').forEach(node => {
+      node.addEventListener('click', () => {
+        const step = parseInt(node.getAttribute('data-step'), 10);
+        if (!isNaN(step) && step < stages.length) {
+          startStage(step, !isPlaying);
+        }
+      });
+      node.addEventListener('mouseenter', () => {
+        const info = node.getAttribute('data-info');
+        if (info) stageDescEl.textContent = info;
+      });
+      node.addEventListener('mouseleave', () => {
+        stageDescEl.textContent = stages[currentStageIndex].desc;
+      });
+    });
+
+    startStage(0, false);
+  </script>
+</body>
+</html>
